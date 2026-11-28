@@ -1,0 +1,10 @@
+{
+  "string": [
+    { "name": "module_desc", "value": "时光一秒：每天 1 秒，合成年度人生纪录片" },
+    { "name": "EntryAbility_desc", "value": "时光一秒主入口" },
+    { "name": "EntryAbility_label", "value": "时光一秒" },
+    { "name": "reason_publish_agent_reminder", "value": "用于在你设定的时间提醒自己记录今天的 1 秒" },
+    { "name": "widget_daily_display_name", "value": "今日一秒" },
+    { "name": "widget_daily_desc", "value": "今天记了没、连续多少天，一点直接记录" }
+  ]
+}

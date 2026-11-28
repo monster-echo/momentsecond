@@ -1,0 +1,30 @@
+{
+  "color": [
+    { "name": "start_window_background", "value": "#FBF4EC" },
+    { "name": "bg_primary", "value": "#FBF4EC" },
+    { "name": "bg_card", "value": "#FFFFFF" },
+    { "name": "ink_primary", "value": "#33291F" },
+    { "name": "ink_secondary", "value": "#7E6B57" },
+    { "name": "line", "value": "#F0E4D6" },
+    { "name": "accent", "value": "#FF7A45" },
+    { "name": "accent_strong", "value": "#E8602A" },
+    { "name": "accent_text", "value": "#B54A1A" },
+    { "name": "accent_soft", "value": "#1AFF7A45" },
+    { "name": "pro_gold", "value": "#9A6A12" },
+    { "name": "danger", "value": "#D93036" },
+    { "name": "success", "value": "#2E7D4F" },
+    { "name": "scrim", "value": "#66000000" },
+    { "name": "on_accent", "value": "#FFFFFF" },
+    { "name": "bar_glass", "value": "#F5FFFDFA" },
+    { "name": "cal_empty", "value": "#F3E9DC" },
+    { "name": "cal_future", "value": "#F7EFE6" },
+    { "name": "thumb_placeholder", "value": "#E9DCCB" },
+    { "name": "media_bg", "value": "#121010" },
+    { "name": "media_panel", "value": "#1D1917" },
+    { "name": "media_ink", "value": "#F3EDE6" },
+    { "name": "media_ink_dim", "value": "#C8BDB3" },
+    { "name": "media_line", "value": "#3A322E" },
+    { "name": "media_field", "value": "#2A2421" },
+    { "name": "stamp_amber", "value": "#FFB454" }
+  ]
+}

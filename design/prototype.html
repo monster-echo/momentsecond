@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>时光一秒 Moment Second · 可交互原型 v1.0</title>
+<style>
+:root{
+  --bg:#FBF4EC;--card:#FFFFFF;--ink:#33291F;--sub:#7E6B57;--line:#F0E4D6;
+  --accent:#FF7A45;--accent-strong:#E8602A;--accent-text:#B54A1A;--soft:#FFEDE3;--gold:#9A6A12;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:"HarmonyOS Sans SC","PingFang SC",-apple-system,sans-serif;background:#27211C;color:var(--ink);display:flex;gap:36px;justify-content:center;align-items:flex-start;padding:28px 16px;min-height:100vh;flex-wrap:wrap}
+.num{font-variant-numeric:tabular-nums;font-weight:800}
+.panel{width:270px;color:#eadfd3;font-size:13px;line-height:1.7}
+.panel h1{font-size:20px;color:#fff;margin-bottom:4px}
+.panel h3{color:#fff;margin:16px 0 6px;font-size:14px}
+.panel button{display:block;width:100%;text-align:left;background:#383029;color:#f4eadf;border:1px solid #4c4239;border-radius:10px;padding:9px 12px;margin:4px 0;cursor:pointer;font-size:13px}
+.panel button:hover{background:#473e36}
+.panel .tag{display:inline-block;background:var(--gold);color:#fff;border-radius:6px;padding:0 6px;font-size:12px;margin-left:4px}
+/* phone */
+.phone{width:390px;height:844px;background:var(--bg);border-radius:48px;border:10px solid #12100E;position:relative;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.55);flex-shrink:0}
+.status{height:44px;position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:0 26px;font-size:14px;font-weight:600;z-index:30;color:var(--ink)}
+.screen{position:absolute;inset:0;padding-top:44px;display:none;flex-direction:column;overflow:hidden}
+.screen.on{display:flex}
+.scroll{flex:1;overflow-y:auto;padding:0 16px 110px}
+.scroll::-webkit-scrollbar{display:none}
+.topbar{display:flex;justify-content:space-between;align-items:center;padding:6px 14px 10px}
+.proj-btn{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:8px 14px;font-size:15px;font-weight:700;color:var(--ink);cursor:pointer;min-height:44px;display:inline-flex;align-items:center;gap:6px}
+.icon-btn{width:44px;height:44px;border-radius:50%;border:none;background:none;font-size:20px;color:var(--ink);cursor:pointer}
+.month-bar{display:flex;justify-content:space-between;align-items:center;padding:0 16px 10px}
+.month-bar b{font-size:17px}
+.month-bar small{color:var(--accent-text);font-size:13px;font-weight:700;background:var(--soft);padding:4px 10px;border-radius:99px}
+/* Calendar grid */
+.wk{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:12px;color:var(--sub);margin-bottom:6px;padding:0 14px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;padding:0 14px}
+.day{position:relative;aspect-ratio:3/4;border-radius:12px;background:#F3E9DC;overflow:hidden;cursor:pointer;display:flex;align-items:flex-start;justify-content:flex-start;padding:5px}
+.day .dnum{font-size:12px;font-weight:700;color:var(--sub);line-height:1;z-index:2}
+.day.has .dnum{background:rgba(20,16,14,.68);color:#fff;padding:2px 5px;border-radius:6px}
+.day.today{background:#FFF8F2;border:2px dashed var(--accent-strong);align-items:center;justify-content:center;flex-direction:column}
+.day.today .dnum{color:var(--accent-text);font-size:12px}
+.day.fut{opacity:.42;cursor:default}
+/* Sample photo gradients for calendar cells */
+.p1{background:linear-gradient(135deg,#3A6EA5,#7AA6C2)}.p2{background:linear-gradient(135deg,#C85A32,#F2A365)}
+.p3{background:linear-gradient(135deg,#3E6B48,#8FB996)}.p4{background:linear-gradient(135deg,#5C4B8A,#A88BEB)}
+.p5{background:linear-gradient(135deg,#A63D55,#E07A8E)}.p6{background:linear-gradient(135deg,#2F4858,#6C8EAD)}
+.p7{background:linear-gradient(135deg,#8E6E46,#D4B483)}
+/* Quick record bar */
+.rec-bar{position:absolute;left:16px;right:16px;bottom:90px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;box-shadow:0 8px 24px rgba(51,41,31,.1);z-index:15}
+.rec-bar b{font-size:15px;display:block}
+.rec-bar small{font-size:12px;color:var(--sub)}
+.rec-btn{background:var(--accent-strong);color:#fff;border:none;border-radius:14px;padding:10px 16px;font-size:14px;font-weight:700;cursor:pointer;min-height:44px}
+/* Trimmer (dark media room) */
+#s-trim{background:#121010;color:#F3EDE6}
+.trim-vp{flex:1;margin:6px 26px 12px;border-radius:24px;overflow:hidden;position:relative;background:linear-gradient(160deg,#3A6EA5,#C85A32 60%,#2E2438);display:flex;align-items:flex-end;padding:16px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.15)}
+.trim-stamp{background:rgba(15,12,12,.72);color:#FFE2B5;font-family:monospace;font-size:13px;padding:4px 10px;border-radius:8px;letter-spacing:.05em}
+.trim-panel{background:#1D1917;border-radius:26px 26px 0 0;padding:16px 18px 30px}
+.filmstrip{height:52px;border-radius:12px;background:repeating-linear-gradient(90deg,#3A6EA5 0 36px,#C85A32 36px 72px,#3E6B48 72px 108px,#5C4B8A 108px 144px);position:relative;margin:10px 0 14px;overflow:hidden;border:1px solid #3A322E}
+.film-win{position:absolute;top:0;bottom:0;width:54px;border:3px solid #FF8A5B;border-radius:10px;background:rgba(255,138,91,.18);left:30%;pointer-events:none;transition:left .1s}
+.trim-panel input[type=range]{width:100%;accent-color:var(--accent-strong);height:28px}
+.cap-in{width:100%;height:44px;border-radius:12px;border:1px solid #3A322E;background:#2A2421;color:#F3EDE6;padding:0 12px;font-size:14px;margin:8px 0 12px}
+/* Compile */
+.mv-prev{height:210px;border-radius:22px;background:linear-gradient(135deg,#2F4858,#5C4B8A 55%,#C85A32);color:#fff;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;margin-bottom:14px;overflow:hidden;text-shadow:0 1px 6px rgba(0,0,0,.5)}
+.mv-stamp{position:absolute;bottom:14px;left:16px;background:rgba(0,0,0,.62);padding:4px 10px;border-radius:8px;font-size:13px;font-family:monospace}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:12px}
+.sec{font-size:13px;color:var(--sub);font-weight:600;margin:8px 4px 6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.chip{padding:9px 13px;border-radius:99px;background:var(--card);border:1px solid var(--line);color:var(--ink);font-size:13px;cursor:pointer;min-height:40px}
+.chip.on{background:var(--accent-strong);color:#fff;border-color:var(--accent-strong)}
+.pro{background:var(--gold);color:#fff;font-size:11px;font-weight:700;padding:1px 5px;border-radius:5px;margin-left:4px}
+.btn{display:block;width:100%;height:48px;border:none;border-radius:16px;background:var(--accent-strong);color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+.btn.gold{background:linear-gradient(135deg,#B07E1E,#9A6A12)}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);margin-top:8px}
+.row-s{display:flex;justify-content:space-between;align-items:center;min-height:50px;padding:0 14px;border-bottom:1px solid var(--line);font-size:15px;cursor:pointer}
+.row-s:last-child{border-bottom:none}
+/* Tabbar & Sheet */
+.tabbar{position:absolute;bottom:0;left:0;right:0;height:80px;background:#FFFDFA;border-top:1px solid var(--line);display:flex;padding-bottom:18px;z-index:20}
+.tabbar button{flex:1;border:none;background:none;color:var(--sub);font-size:12px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.tabbar button span{font-size:20px;filter:grayscale(1);opacity:.6}
+.tabbar button.on{color:var(--accent-text);font-weight:700}
+.tabbar button.on span{filter:none;opacity:1}
+.mask{position:absolute;inset:0;background:rgba(0,0,0,.55);z-index:40;display:none}
+.mask.on{display:block}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--bg);border-radius:26px 26px 0 0;z-index:50;transform:translateY(105%);transition:transform .28s;max-height:74%;display:flex;flex-direction:column}
+.sheet.on{transform:none}
+.grab{width:40px;height:5px;border-radius:3px;background:#DCCFBF;margin:8px auto 4px}
+.sheet h4{text-align:center;font-size:17px;padding:6px 0 12px}
+.sheet .body{overflow-y:auto;padding:0 16px 32px}
+.toast{position:absolute;left:50%;bottom:108px;transform:translateX(-50%);background:#33291Fee;color:#fff;padding:10px 16px;border-radius:12px;font-size:13px;opacity:0;transition:.25s;z-index:90;pointer-events:none;white-space:nowrap}
+.toast.on{opacity:1}
+</style>
+</head>
+<body>
+
+<div class="panel">
+  <h1>时光一秒 · 原型 v1.0</h1>
+  <div>每天 1 秒照片/视频，纯本地 FFmpeg 归一化切片与极速拼接，不上传云端。</div>
+  <h3>页面</h3>
+  <button onclick="go('cal')">P1 日历网格首页</button>
+  <button onclick="go('trim')">P2 1 秒片段截取器</button>
+  <button onclick="go('compile')">P3 影片合成与导出</button>
+  <button onclick="go('cal');sheet('projects')">P4 项目本管理</button>
+  <button onclick="go('me')">P6 我的 / 设置与备份</button>
+  <button onclick="go('pro')">P7 Pro 购买页（¥28）</button>
+  <h3>状态</h3>
+  <button onclick="togglePro()">切换：免费版 / Pro <span class="tag" id="pro-tag">免费</span></button>
+</div>
+
+<div class="phone" id="phone">
+  <div class="status" id="st"><span>20:45</span><span>5G ▮▮▮ 100%</span></div>
+
+  <!-- P1 CALENDAR -->
+  <section class="screen on" id="s-cal">
+    <div class="topbar">
+      <button class="proj-btn" onclick="sheet('projects')" id="proj-lbl">🎞 2026 每一天 ▾</button>
+      <button class="icon-btn" onclick="go('compile')" aria-label="合成影片">🎬</button>
+    </div>
+    <div class="month-bar"><b>2026年 11月</b><small>本月已记 19 / 28 天</small></div>
+    <div class="wk"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+    <div class="scroll" style="padding:0 0 160px">
+      <div class="cal" id="cal-grid"></div>
+      <div style="text-align:center;font-size:12px;color:var(--sub);margin:14px 16px">切片已归一化存入本机沙盒 · 删除相册原片也不丢失</div>
+    </div>
+    <div class="rec-bar">
+      <div><b>记录今天 · 11月28日</b><small>选视频截取 1 秒，或选一张照片</small></div>
+      <button class="rec-btn" onclick="go('trim')">＋ 记 1 秒</button>
+    </div>
+  </section>
+
+  <!-- P2 TRIMMER -->
+  <section class="screen" id="s-trim">
+    <div class="topbar"><button class="icon-btn" style="color:#F3EDE6" onclick="go('cal')">✕</button><b style="font-size:16px">截取 1.0 秒 · 11月28日</b><span style="width:44px"></span></div>
+    <div class="trim-vp">
+      <div class="trim-stamp" id="trim-t">2026.11.28 · 00:04.2 → 00:05.2</div>
+    </div>
+    <div class="trim-panel">
+      <div style="display:flex;justify-content:space-between;font-size:13px;color:#C8BDB3"><span>拖动选择 1.0 秒片段</span><span id="trim-dur">时长：1.0s</span></div>
+      <div class="filmstrip"><div class="film-win" id="fwin"></div></div>
+      <input type="range" min="0" max="80" value="30" oninput="scrub(this.value)">
+      <input class="cap-in" placeholder="加一句当日备注（可选，≤30字）">
+      <div style="display:flex;gap:8px;margin-bottom:12px">
+        <button class="chip" style="background:#2A2421;border-color:#3A322E;color:#F3EDE6" onclick="toast('已切换：保留原声 / 静音')">🔊 保留原声</button>
+        <button class="chip" style="background:#2A2421;border-color:#3A322E;color:#F3EDE6" onclick="toast('已切换：铺满裁切 / 模糊留白')">📐 9:16 铺满</button>
+      </div>
+      <button class="btn" onclick="confirmClip()">确认入库（本地 FFmpeg 归一化）</button>
+    </div>
+  </section>
+
+  <!-- P3 COMPILE -->
+  <section class="screen" id="s-compile">
+    <div class="topbar"><h2 style="font-size:24px">合成人生电影</h2><span style="font-size:13px;color:var(--sub)">19 段 · 19 秒</span></div>
+    <div class="scroll">
+      <div class="mv-prev" onclick="toast('正在循环预览 19 秒连续拼接效果')">
+        <div style="font-size:36px">▶</div>
+        <b style="margin-top:6px">2026年 11月回顾（19 秒）</b>
+        <div class="mv-stamp" id="mv-stamp">2026.11.01 — 2026.11.28</div>
+      </div>
+      <div class="sec">合成区间</div>
+      <div class="chips"><button class="chip on">本月（19天）</button><button class="chip">本年（142天）</button><button class="chip">自定义</button></div>
+      <div class="sec">导出画质</div>
+      <div class="chips">
+        <button class="chip on" onclick="toast('免费支持 720P 导出')">720P 免费</button>
+        <button class="chip" onclick="checkPro('1080P 无水印导出')">1080P<span class="pro">PRO</span></button>
+        <button class="chip" onclick="checkPro('4K 超清导出')">4K<span class="pro">PRO</span></button>
+      </div>
+      <div class="sec">日期时间戳与配乐</div>
+      <div class="chips">
+        <button class="chip on" onclick="$('mv-stamp').style.color='#fff'">极简细体</button>
+        <button class="chip" onclick="checkPro('复古胶片时间码');$('mv-stamp').style.color='#FFB454'">复古胶片<span class="pro">PRO</span></button>
+        <button class="chip" onclick="checkPro('导入本机 BGM 混音')">🎵 本机 BGM<span class="pro">PRO</span></button>
+      </div>
+      <button class="btn" onclick="toast('FFmpeg 极速无损拼接中… 3 秒完成并保存到相册')">一键合成并保存到相册</button>
+    </div>
+  </section>
+
+  <!-- P6 ME -->
+  <section class="screen" id="s-me">
+    <div class="topbar"><h2 style="font-size:24px">我的</h2></div>
+    <div class="scroll">
+      <div class="card" style="background:linear-gradient(135deg,#3B2F23,#5A4530);color:#F7E6C4;border:none;cursor:pointer" onclick="go('pro')">
+        <b style="font-size:18px" id="me-pro-t">解锁时光一秒 Pro ✦</b>
+        <div style="font-size:13px;opacity:.88;margin:4px 0 12px">无限日记本 · 1080P/4K 无水印 · 胶片时间码</div>
+        <span style="display:inline-block;background:#B07E1E;color:#fff;padding:6px 14px;border-radius:10px;font-size:13px;font-weight:700">¥28 一次买断</span>
+      </div>
+      <div class="sec">提醒与存储</div>
+      <div class="card" style="padding:0">
+        <div class="row-s"><span>每日打卡提醒（离线）</span><span style="color:var(--sub)">21:00 ›</span></div>
+        <div class="row-s"><span>沙盒切片占用</span><span style="color:var(--sub)">142 天 · 68.4 MB</span></div>
+      </div>
+      <div class="sec">数据自主</div>
+      <div class="card" style="padding:0">
+        <div class="row-s" onclick="toast('正在打包整本 ZIP 归档（含全部 1 秒切片）')"><span>整本 ZIP 备份导出</span><span>›</span></div>
+        <div class="row-s" onclick="toast('选择备份 ZIP 一键恢复所有年份记忆')"><span>从备份恢复</span><span>›</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- P7 PRO -->
+  <section class="screen" id="s-pro">
+    <div class="topbar"><button class="icon-btn" onclick="go('cal')">✕</button><b>解锁时光一秒 Pro</b><span style="width:44px"></span></div>
+    <div class="scroll">
+      <div class="card" style="background:linear-gradient(135deg,#E8602A,#B54A1A);color:#fff;border:none;text-align:center;padding:22px 16px">
+        <div style="font-size:32px">🎞</div><b style="font-size:22px">一次买断 · 记录一生</b>
+        <div style="font-size:13px;opacity:.92;margin-top:4px">¥28 永久使用 · 拒绝海外竞品高额年费</div>
+      </div>
+      <div class="card"><b>📚 无限项目本</b><div style="font-size:13px;color:var(--sub)">个人、宝宝、宠物、旅行分开记录</div></div>
+      <div class="card"><b>🎬 1080P / 4K 无水印高清合成</b><div style="font-size:13px;color:var(--sub)">复古胶片时间码 + 本机 BGM 混音</div></div>
+      <button class="btn gold" onclick="buyPro()">¥28 立即解锁</button>
+      <button class="btn ghost" onclick="toast('已恢复购买')">恢复购买</button>
+    </div>
+  </section>
+
+  <div class="tabbar" id="tabbar">
+    <button class="on" data-t="cal" onclick="go('cal')"><span>📅</span>日历</button>
+    <button data-t="compile" onclick="go('compile')"><span>🎬</span>合成</button>
+    <button data-t="me" onclick="go('me')"><span>👤</span>我的</button>
+  </div>
+
+  <div class="mask" id="mask" onclick="closeSheets()"></div>
+  <div class="sheet" id="sh-projects"><div class="grab"></div><h4>我的项目本</h4>
+    <div class="body">
+      <div class="card" style="padding:0">
+        <div class="row-s" onclick="$('proj-lbl').textContent='🎞 2026 每一天 ▾';closeSheets()"><span><b>2026 每一天</b> · 9:16</span><span style="color:var(--accent-text);font-weight:700">使用中</span></div>
+        <div class="row-s" onclick="checkPro('多项目本')"><span><b>宝宝成长记录</b> · 9:16 <span class="pro">PRO</span></span><span>›</span></div>
+      </div>
+      <button class="btn" onclick="checkPro('新建第 2 个项目本')">＋ 新建项目本</button>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+let isPro=false,todayDone=false;
+const HAS=[1,2,3,5,6,7,8,10,11,12,14,15,17,18,20,21,23,25,27];
+const P=['p1','p2','p3','p4','p5','p6','p7'];
+
+function renderCal(){
+  let h='<div></div><div></div><div></div><div></div><div></div><div></div>';
+  for(let d=1;d<=30;d++){
+    if(d===28&&!todayDone){h+=`<div class="day today" onclick="go('trim')"><span style="font-size:18px;color:var(--accent-text)">＋</span><span class="dnum">今天</span></div>`;continue}
+    if(d>28){h+=`<div class="day fut"><span class="dnum">${d}</span></div>`;continue}
+    const ok=HAS.includes(d)||(d===28&&todayDone);
+    h+=`<div class="day ${ok?'has '+P[d%7]:''}" onclick="${ok?"toast('预览 11月"+d+"日 的 1 秒片段')":"go('trim')"}"><span class="dnum">${d}</span></div>`;
+  }
+  $('cal-grid').innerHTML=h;
+}
+function go(s){
+  document.querySelectorAll('.screen').forEach(x=>x.classList.remove('on'));
+  $('s-'+s).classList.add('on');
+  const tab=['cal','compile','me'].includes(s);
+  $('tabbar').style.display=tab?'flex':'none';
+  document.querySelectorAll('.tabbar button').forEach(b=>b.classList.toggle('on',b.dataset.t===s));
+  $('st').style.color=(s==='trim')?'#F3EDE6':'var(--ink)';
+  closeSheets();
+}
+function sheet(n){$('mask').classList.add('on');$('sh-'+n).classList.add('on')}
+function closeSheets(){$('mask').classList.remove('on');document.querySelectorAll('.sheet').forEach(x=>x.classList.remove('on'))}
+let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),1800)}
+function scrub(v){$('fwin').style.left=v+'%';const s=(v*0.14).toFixed(1),e=(Number(s)+1).toFixed(1);$('trim-t').textContent=`2026.11.28 · 00:${s.padStart(4,'0')} → 00:${e.padStart(4,'0')}`}
+function confirmClip(){todayDone=true;renderCal();go('cal');toast('已归档 11月28日 的 1 秒切片 ✓')}
+function checkPro(name){if(!isPro)toast(name+' 属于 Pro（¥28 买断解锁）');else toast('已启用：'+name)}
+function togglePro(){isPro=!isPro;$('pro-tag').textContent=isPro?'Pro':'免费';$('me-pro-t').textContent=isPro?'已解锁 Pro ✦':'解锁时光一秒 Pro ✦';toast(isPro?'已切换为 Pro':'已切换为免费')}
+function buyPro(){isPro=true;$('pro-tag').textContent='Pro';toast('购买成功 🎞 无限项目本与高清导出已解锁');setTimeout(()=>go('cal'),700)}
+renderCal();
+(function(){const h=location.hash.slice(1);if(!h)return;if(h==='projects')sheet('projects');else go(h)})();
+</script>
+</body>
+</html>

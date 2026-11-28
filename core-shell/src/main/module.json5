@@ -1,0 +1,11 @@
+{
+  "module": {
+    "name": "core_shell",
+    "type": "har",
+    "deviceTypes": [
+      "phone",
+      "tablet",
+      "2in1"
+    ]
+  }
+}

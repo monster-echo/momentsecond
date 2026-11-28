@@ -1,0 +1,12 @@
+{
+  "name": "core-iap",
+  "version": "1.0.0",
+  "description": "华为 IAP Kit 买断型商品封装与 Pro 授权状态",
+  "main": "Index.ets",
+  "author": "zhongbei",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "core-storage": "file:../core-storage",
+    "core-shell": "file:../core-shell"
+  }
+}

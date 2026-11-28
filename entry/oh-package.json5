@@ -1,0 +1,15 @@
+{
+  "name": "entry",
+  "version": "1.0.0",
+  "description": "Moment Second Entry Module",
+  "main": "",
+  "author": "",
+  "license": "",
+  "dependencies": {
+    "libmomentmedia.so": "file:./src/main/cpp/types/libmomentmedia",
+    "core-shell": "file:../core-shell",
+    "core-iap": "file:../core-iap",
+    "core-storage": "file:../core-storage",
+    "core-widget": "file:../core-widget"
+  }
+}

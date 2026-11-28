@@ -1,0 +1,11 @@
+{
+  "name": "core-widget",
+  "version": "1.0.0",
+  "description": "桌面服务卡片底座：卡片数据快照与刷新",
+  "main": "Index.ets",
+  "author": "zhongbei",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "core-storage": "file:../core-storage"
+  }
+}

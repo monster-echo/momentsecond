@@ -1,0 +1,6 @@
+{
+  "name": "libmomentmedia.so",
+  "types": "./Index.d.ts",
+  "version": "1.0.0",
+  "description": "Moment Second 媒体引擎（FFmpeg 8.0 / ohcodec）NAPI 接口"
+}

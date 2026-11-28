@@ -1,0 +1,9 @@
+{
+  "name": "core-storage",
+  "version": "1.0.0",
+  "description": "本地优先存储底座：偏好、沙盒目录、ZIP 备份恢复",
+  "main": "Index.ets",
+  "author": "zhongbei",
+  "license": "Apache-2.0",
+  "dependencies": {}
+}
