@@ -149,8 +149,6 @@ export class IapService {
         productType: iap.ProductType.NONCONSUMABLE
       };
       const result = await iap.createPurchase(context, param);
-      hilog.info(0x0001, TAG, 'purchase raw product=%{public}s data=%{public}s',
-        product.productId, result.purchaseData || '');
       const payload = IapService.decodeJwsOrder(result.purchaseData);
       if (!payload || !payload.purchaseToken || !payload.purchaseOrderId) {
         hilog.error(0x0001, TAG, 'purchase: empty/unparsable payload product=%{public}s', product.productId);
@@ -166,8 +164,6 @@ export class IapService {
         return { success: false, productId: '', message: '支付未完成或已撤销' };
       }
       await IapService.finishOrder(context, payload.purchaseToken, payload.purchaseOrderId);
-      hilog.info(0x0001, TAG, 'purchase ok product=%{public}s order=%{public}s',
-        payload.productId || product.productId, payload.purchaseOrderId);
       return {
         success: true,
         productId: payload.productId || product.productId,
