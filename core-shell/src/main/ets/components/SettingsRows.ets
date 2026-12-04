@@ -1,5 +1,6 @@
 import { ProBadge } from './ProBadge';
 import { Control, Radius, Space, Type } from '../Layout';
+import { SymbolIcon } from './SymbolIcon';
 
 /** 分组小标题（caption 字号，次要文字色）。 */
 @ComponentV2
@@ -47,7 +48,7 @@ export struct SettingsGroup {
 export struct SettingsRow {
   @Param title: string = '';
   @Param subtitle: string = '';
-  /** 行首图标：能用一个图形说清的入口就不再配副标题 */
+  /** 行首图标（HM Symbol）：能用一个图形说清的入口就不再配副标题 */
   @Param icon: Resource | null = null;
   @Param valueText: string = '';
   @Param showArrow: boolean = false;
@@ -75,11 +76,7 @@ export struct SettingsRow {
   build() {
     Row({ space: Space.m }) {
       if (this.icon) {
-        Image(this.icon)
-          .width(Control.icon)
-          .height(Control.icon)
-          .fillColor($r('app.color.ink_secondary'))
-          .accessibilityLevel('no')
+        SymbolIcon({ symbol: this.icon, iconSize: Control.icon + 2, color: $r('app.color.ink_secondary') })
       }
       Column({ space: 3 }) {
         Row({ space: 6 }) {
@@ -123,11 +120,7 @@ export struct SettingsRow {
       }
 
       if (this.showArrow) {
-        Image($r('app.media.ic_shell_chevron_right'))
-          .width(16)
-          .height(16)
-          .fillColor($r('app.color.ink_secondary'))
-          .accessibilityLevel('no')
+        SymbolIcon({ symbol: $r('sys.symbol.chevron_right'), iconSize: 20, color: $r('app.color.ink_secondary') })
       }
     }
     .width('100%')

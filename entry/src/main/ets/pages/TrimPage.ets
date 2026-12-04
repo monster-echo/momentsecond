@@ -2,7 +2,7 @@ import { image } from '@kit.ImageKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { media } from '@kit.MediaKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { Control, Radius, Space, ThemeManager, ToastHost, ToastQueue, Type } from 'core-shell';
+import { Control, Radius, Space, SymbolIcon, ThemeManager, ToastHost, ToastQueue, Type } from 'core-shell';
 import { AppConstants } from '../common/Constants';
 import { AppError } from '../common/AppError';
 import { Formats } from '../common/Formats';
@@ -351,10 +351,7 @@ struct TrimPage {
         // 顶栏
         Row() {
           Button({ type: ButtonType.Circle }) {
-            Image($r('app.media.ic_shell_close'))
-              .width(16)
-              .height(16)
-              .fillColor($r('app.color.media_ink'))
+            SymbolIcon({ symbol: $r('sys.symbol.xmark'), iconSize: 20, color: $r('app.color.media_ink') })
           }
           .width(40)
           .height(40)
@@ -575,9 +572,10 @@ struct TrimPage {
     .width('100%')
     .height('100%')
     .bindSheet(this.showProGate, this.proGateSheet(), {
-      detents: [SheetSize.MEDIUM],
+      detents: [SheetSize.MEDIUM, SheetSize.LARGE],
       preferType: SheetType.BOTTOM,
-      showClose: true,
+      dragBar: true,
+      showClose: false,
       backgroundColor: $r('app.color.bg_primary'),
       onWillDismiss: (action: DismissSheetAction) => {
         this.showProGate = false;

@@ -1,4 +1,4 @@
-import { ToastQueue } from 'core-shell';
+import { SheetHeader, ToastQueue } from 'core-shell';
 import { AppConstants } from '../common/Constants';
 import { FrameSize } from '../common/Types';
 import { Formats } from '../common/Formats';
@@ -45,6 +45,10 @@ export struct DailyPreviewSheet {
     return size;
   }
 
+  private headerTitle(): string {
+    return `${Formats.dayTitle(Formats.parseKey(this.date))} 的 1 秒`;
+  }
+
   private async saveCaption(): Promise<void> {
     await this.store.setCaption(this.date, this.draft);
     ToastQueue.show('备注已保存');
@@ -52,6 +56,7 @@ export struct DailyPreviewSheet {
 
   build() {
     Column({ space: 14 }) {
+      SheetHeader({ title: this.headerTitle() })
       Stack() {
         ClipPlayer({ srcPath: this.clipPath() })
       }

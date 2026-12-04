@@ -1,4 +1,4 @@
-import { Control, Radius, Space, Type } from 'core-shell';
+import { Control, Radius, SheetHeader, Space, SymbolIcon, Type } from 'core-shell';
 import { AppConstants } from '../common/Constants';
 import { Formats } from '../common/Formats';
 import { ArchiveQuality, AspectRatio, MomentProject } from '../common/Types';
@@ -21,6 +21,7 @@ export struct ProjectSheet {
   @Local newQuality: ArchiveQuality = '1080p';
   @Local formError: string = '';
   @Local pendingDelete: string = '';
+  @Param embedded: boolean = false;
   @Event onDismiss: () => void = () => {};
   @Event onNeedPro: () => void = () => {};
 
@@ -61,10 +62,7 @@ export struct ProjectSheet {
   @Builder
   actionIcon(icon: Resource, tint: Resource, label: string, action: () => void) {
     Button({ type: ButtonType.Circle }) {
-      Image(icon)
-        .width(16)
-        .height(16)
-        .fillColor(tint)
+      SymbolIcon({ symbol: icon, iconSize: 20, color: tint })
     }
     .width(32)
     .height(32)
@@ -101,7 +99,7 @@ export struct ProjectSheet {
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.accent_text'))
         }
-        this.actionIcon($r('app.media.ic_shell_trash'), $r('app.color.danger'),
+        this.actionIcon($r('sys.symbol.trash'), $r('app.color.danger'),
           `删除「${project.name}」`, () => {
             this.pendingDelete = project.id;
           })
@@ -154,6 +152,9 @@ export struct ProjectSheet {
 
   build() {
     Column({ space: 12 }) {
+      if (!this.embedded) {
+        SheetHeader({ title: '我的项目本' })
+      }
       if (this.creating) {
         NewProjectForm({
           aspect: this.newAspect,

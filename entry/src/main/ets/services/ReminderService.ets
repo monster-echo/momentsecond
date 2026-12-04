@@ -19,7 +19,7 @@ export class ReminderService {
   }
 
   static async enable(context: common.Context, hour: number, minute: number): Promise<void> {
-    // 代理提醒走通知渠道：先拿到「允许通知」，再登记一个社交类渠道
+    // 代理提醒走通知渠道：先拿到「允许通知」，再登记服务信息渠道
     if (!notificationManager.isNotificationEnabledSync()) {
       await notificationManager.requestEnableNotification(context as common.UIAbilityContext);
     }
@@ -28,7 +28,7 @@ export class ReminderService {
       await ReminderService.pause(150);
     }
     const slot: notificationManager.NotificationSlot = {
-      notificationType: notificationManager.SlotType.SOCIAL_COMMUNICATION,
+      notificationType: notificationManager.SlotType.SERVICE_INFORMATION,
       desc: '每日记录提醒'
     };
     await reminderAgentManager.addNotificationSlot(slot);

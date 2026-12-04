@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { Radius, SheetHeader, Space, Type } from 'core-shell';
+import { Radius, SheetHeader, Space, SymbolIcon, Type } from 'core-shell';
 import { MediaPickers } from '../services/MediaPickers';
 import { TrimPageParams } from '../common/Types';
 
@@ -43,10 +43,7 @@ export struct SourceSheet {
   option(icon: Resource, title: string, subtitle: string, kind: string) {
     Row({ space: Space.m }) {
       Column() {
-        Image(icon)
-          .width(22)
-          .height(22)
-          .fillColor($r('app.color.accent_strong'))
+        SymbolIcon({ symbol: icon, iconSize: 24, color: $r('app.color.accent_strong') })
       }
       .width(44)
       .height(44)
@@ -64,11 +61,7 @@ export struct SourceSheet {
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
-      Image($r('app.media.ic_shell_chevron_right'))
-        .width(16)
-        .height(16)
-        .fillColor($r('app.color.ink_secondary'))
-        .accessibilityLevel('no')
+      SymbolIcon({ symbol: $r('sys.symbol.chevron_right'), iconSize: 20, color: $r('app.color.ink_secondary') })
     }
     .width('100%')
     .height(68)
@@ -81,9 +74,9 @@ export struct SourceSheet {
   build() {
     Column({ space: Space.m }) {
       SheetHeader({ title: `记录 ${this.dayTitle}` })
-      this.option($r('app.media.ic_shell_film'), '选视频', `截取 ${this.clipDurationLabel}`, 'video')
-      this.option($r('app.media.ic_shell_photo'), '选照片', '自动加缓慢推近', 'photo')
-      this.option($r('app.media.ic_shell_camera'), '拍照', '系统相机', 'camera')
+      this.option($r('sys.symbol.movie'), '选视频', `截取 ${this.clipDurationLabel}`, 'video')
+      this.option($r('sys.symbol.picture'), '选照片', '自动加缓慢推近', 'photo')
+      this.option($r('sys.symbol.camera'), '拍照', '系统相机', 'camera')
       Blank().height(Space.xl)
     }
     .width('100%')

@@ -1,7 +1,9 @@
 /**
  * 页面顶栏：返回键 + 标题 / 副标题 + 右侧一个文字或图标操作。
- * 图标统一用 16vp 的 SVG 资源（SymbolGlyph chevron 的实际占位只有约 0.5 倍字号，评审不达标）。
+ * 图标一律用系统 SymbolGlyph（`SymbolIcon`），不再用自绘 SVG。
  */
+import { SymbolIcon } from './SymbolIcon';
+
 @ComponentV2
 export struct AppTopBar {
   @Param title: string = '';
@@ -23,10 +25,11 @@ export struct AppTopBar {
     Row({ space: 10 }) {
       if (this.showBack) {
         Button({ type: ButtonType.Circle }) {
-          Image($r('app.media.ic_shell_back'))
-            .width(16)
-            .height(16)
-            .fillColor(this.onDark ? Color.White : $r('app.color.ink_primary'))
+          SymbolIcon({
+            symbol: $r('sys.symbol.chevron_left'),
+            iconSize: 22,
+            color: this.onDark ? Color.White : $r('app.color.ink_primary')
+          })
         }
         .width(40)
         .height(40)
@@ -56,10 +59,11 @@ export struct AppTopBar {
 
       if (this.rightIcon) {
         Button({ type: ButtonType.Circle }) {
-          Image(this.rightIcon)
-            .width(20)
-            .height(20)
-            .fillColor(this.onDark ? Color.White : $r('app.color.ink_primary'))
+          SymbolIcon({
+            symbol: this.rightIcon,
+            iconSize: 22,
+            color: this.onDark ? Color.White : $r('app.color.ink_primary')
+          })
         }
         .width(40)
         .height(40)

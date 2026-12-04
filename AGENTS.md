@@ -47,3 +47,16 @@ hdc -t $EMU shell "hilog -x" | grep Moment             # 标签：MomentAbility 
 - 模拟器不支持内购：Pro 页按钮显示「当前设备不支持内购」，`IapService.isSupported()` 为 false。
 - 系统提醒有总额度：别的 App 占满后 `reminderAgentManager` 报 `1700002`，App 会提示「系统的提醒数量已达上限」。换干净的模拟器再验提醒成功路径。
 - 桌面卡片要长按图标 →「服务卡片」手动添加，模拟器脚本化不了；`WidgetPublisher` 在没有卡片时日志是 `published to 0 forms`，属正常。
+
+## 视觉与交互约定（改 UI 前先看这一节）
+
+- **只用 token，不写零散数字**：`core-shell/Layout.ets` 里的 `Space`（4/8/12/16/24/32）、`Radius`（thumb 12 / card 16 / sheet 24）、`Control`（button 48 / buttonSmall 40 / chip 36 / row 56 / icon 20）、`Type`（12/14/16/19/23/28）。页面左边距用 `Layout.pageGutter`。
+- **层级靠字号+字重+颜色，不靠加框**：页面标题 `Type.h1` + Medium，卡片标题 `Type.title`，分组小标题 `Type.caption` + 次要色，正文 `Type.body`。卡片一律白底 + `Radius.card`，不叠边框和渐变。
+- **图标只用 HM Symbol**：一律走 `core-shell` 的 `SymbolIcon({ symbol: $r('sys.symbol.xxx'), iconSize, color })`，**不再新增自绘 SVG / 位图图标**（描边 SVG 一旦被 `fillColor` 着色就会把折线围成的区域涂成实心三角，鸿蒙评审不通过）。缺图标先去 `sdk/default/openharmony/ets/build-tools/ets-loader/sysResource.js` 的 `symbol` 表里找名字（如 `chevron_right` / `calendar` / `movie` / `timer` / `lock_shield`），确认存在再用。
+- **图标优先于文案**：入口行用 20vp 图标（`ink_secondary`）+ 标题，副标题只在标题说不清时才留一行；`EmptyState` 用图形/示意说话，不再写解释性长句。
+- **一个动作只有一个入口**：合成只从底部 Tab 进（日历页不再放「去合成」）；预览由预览卡本身触发（不再另放「预览」按钮）；备份导出只在「我的」，项目本面板里没有第二个导出图标。
+- **能用原生就不用自制**：`Toggle` / `Slider` / `Select` / `DatePickerDialog` / `TimePickerDialog` / 系统选择器与「创建媒体资产」对话框直接用；半屏面板的写法全系列统一（moment-second / moment-countdown / cozy-sleep / cozy-space / prism-reader）：
+  `bindSheet` 只给 `detents`（**至少两档**，如 `[MEDIUM, LARGE]`）+ `preferType: BOTTOM` + `dragBar: true` + `showClose: false`，**不设 `title`**，面板内用 `SheetHeader({ title })` 画 20 号粗体标题，底色沿用各 App 自己的面板色。
+  两条必须同时满足才有「一条」把手：① 不设系统 `title`（设了系统就不画把手）；② `detents` ≥ 2 或不用固定 `height`（单档/固定高度的面板系统判定不可拖动，同样不画把手）。反过来，如果面板自己再画一条把手，就会和系统那条叠成两条。`ChoiceChip` 这类自制控件只在需要「PRO 锁定 + 选中态」时使用，并且尺寸固定为 36 高 / 18 圆角 / 14 号字。
+- **底部页签**：图标 24、文字 11、栏高 56，自绘是因为 `Tabs` 自带 tabBar 不跟随 V2 状态刷新。
+- **文案口径**：标题只写对象（合成影片 / 我的 / 记录 11月28日），不写「人生电影」这类营销句；说明性文案能删就删，删除后用户仍能完成操作的，一律删。

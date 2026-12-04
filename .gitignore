@@ -35,3 +35,6 @@ local.properties
 store-screenshots/
 store-assets/
 BuildProfile.ets
+
+# 配乐输入（采购素材放这里，不进包）
+assets/bgm-in/

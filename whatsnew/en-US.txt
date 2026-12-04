@@ -1,0 +1,5 @@
+Moment Second 1.0.2
+
+· Launcher icon now matches the store listing
+· Removed the duplicate first-launch privacy dialog
+· Fixed Pro purchase and restore

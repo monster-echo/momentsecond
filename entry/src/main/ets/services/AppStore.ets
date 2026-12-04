@@ -93,7 +93,9 @@ export class AppStore {
     this.prefs.openSync(context);
     this.themeMode = ThemeModes.parse(this.prefs.getString('themeMode', 'system'));
     this.isPro = ProLicense.isPro(this.prefs);
-    this.privacyAccepted = this.prefs.getBool('privacyAccepted', false);
+    // 隐私声明由平台隐私托管在应用启动前完成，应用内不再二次拦截。
+    this.privacyAccepted = true;
+    this.prefs.put('privacyAccepted', true);
     this.reminderEnabled = this.prefs.getBool('reminderEnabled', false);
     this.reminderHour = this.prefs.getNumber('reminderHour', 21);
     this.reminderMinute = this.prefs.getNumber('reminderMinute', 0);
@@ -435,13 +437,6 @@ export class AppStore {
     this.tab = 0;
     this.jumpToToday();
     this.quickRecordRequest += 1;
-  }
-
-  acceptPrivacy(): void {
-    this.privacyAccepted = true;
-    this.prefs.put('privacyAccepted', true);
-    this.prefs.flush().catch(() => {
-    });
   }
 
   setThemeMode(mode: string): void {

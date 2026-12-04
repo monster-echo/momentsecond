@@ -1,7 +1,8 @@
-import { ProBadge } from 'core-shell';
+import { ProBadge, SymbolIcon } from 'core-shell';
 import { IapProductDisplay } from '../IapService';
 
 export interface ProBenefit {
+  /** HM Symbol 资源（$r('sys.symbol.xxx')） */
   icon: Resource;
   title: string;
   desc: string;
@@ -15,7 +16,7 @@ export interface ProBenefit {
 @ComponentV2
 export struct ProStoreView {
   @Param title: string = '';
-  @Param subtitle: string = '一次买断 · 永久使用 · 无订阅';
+  @Param subtitle: string = '一次买断 · 永久使用';
   @Param benefits: ProBenefit[] = [];
   @Param comparison: string[] = [];
   @Param product: IapProductDisplay | undefined = undefined;
@@ -37,13 +38,10 @@ export struct ProStoreView {
 
   private buyLabel(): string {
     if (this.busy) {
-      return '正在拉起华为支付...';
+      return '处理中…';
     }
     if (this.isPro) {
-      return '已激活永久买断权益';
-    }
-    if (!this.iapSupported) {
-      return '当前设备不支持内购';
+      return '已解锁';
     }
     const price = this.priceKnown && this.product ? this.product.priceText : '';
     return price ? `${price} 立即解锁` : '立即解锁';
@@ -53,10 +51,7 @@ export struct ProStoreView {
   benefitRow(benefit: ProBenefit) {
     Row({ space: 12 }) {
       Column() {
-        Image(benefit.icon)
-          .width(24)
-          .height(24)
-          .fillColor($r('app.color.accent_strong'))
+        SymbolIcon({ symbol: benefit.icon, iconSize: 26, color: $r('app.color.accent_strong') })
       }
       .width(44)
       .height(44)
@@ -69,10 +64,6 @@ export struct ProStoreView {
           .fontSize(15)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.ink_primary'))
-        Text(benefit.desc)
-          .fontSize(12)
-          .lineHeight(17)
-          .fontColor($r('app.color.ink_secondary'))
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
@@ -161,6 +152,8 @@ export struct ProStoreView {
         .backgroundColor(this.isPro ? $r('app.color.pro_gold') : $r('app.color.accent_strong'))
         .borderRadius(16)
         .enabled(!this.busy && !this.isPro && this.iapSupported)
+        .opacity(this.iapSupported || this.isPro ? 1 : 0.45)
+        .accessibilityText(this.iapSupported || this.isPro ? this.buyLabel() : '暂不可用')
         .onClick(() => this.onBuy())
 
       if (!this.isPro && this.iapSupported) {
@@ -176,12 +169,6 @@ export struct ProStoreView {
           .onClick(() => this.onRestore())
       }
 
-      Text('同一华为账号下手机 / 平板 / 电脑通用 · 退款按华为应用市场规则')
-        .fontSize(12)
-        .lineHeight(18)
-        .fontColor($r('app.color.ink_secondary'))
-        .textAlign(TextAlign.Center)
-        .width('100%')
     }
     .width('100%')
     .padding({ left: 16, right: 16, top: 16, bottom: 32 })

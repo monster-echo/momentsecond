@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { IapService, IapProductDisplay, ProBenefit, ProStoreView } from 'core-iap';
-import { AppTopBar, PageShell, ToastQueue } from 'core-shell';
+import { AppTopBar, PageShell, SymbolIcon, ToastQueue } from 'core-shell';
 import { AppConstants } from '../common/Constants';
 import { AppStore } from '../services/AppStore';
 
@@ -64,27 +64,27 @@ struct ProPage {
   private benefits(): ProBenefit[] {
     const list: ProBenefit[] = [
       {
-        icon: $r('app.media.ic_shell_archive'),
+        icon: $r('sys.symbol.archivebox'),
         title: '无限项目本',
         desc: '个人、宝宝、宠物、旅行分开记录，互不打扰'
       },
       {
-        icon: $r('app.media.ic_shell_clapper'),
+        icon: $r('sys.symbol.film'),
         title: '1080P / 4K 无水印高清合成',
         desc: '片尾不再带署名，细节留给自己'
       },
       {
-        icon: $r('app.media.ic_shell_clock'),
+        icon: $r('sys.symbol.clock'),
         title: '复古胶片时间码与手写体日期',
         desc: '让成片像老电影，或像手账'
       },
       {
-        icon: $r('app.media.ic_shell_music'),
+        icon: $r('sys.symbol.music'),
         title: '导入本机音乐做配乐',
         desc: '原声与配乐分别调音量，片尾自动淡出'
       },
       {
-        icon: $r('app.media.ic_shell_film'),
+        icon: $r('sys.symbol.timer'),
         title: '1.5s / 2s 片段时长',
         desc: '每个瞬间多留一点点'
       }
@@ -95,15 +95,15 @@ struct ProPage {
   @Builder
   hero() {
     Column({ space: 8 }) {
-      Image($r('app.media.ic_shell_film'))
-        .width(40)
-        .height(40)
-        .fillColor(Color.White)
+      SymbolIcon({ symbol: $r('sys.symbol.film'), iconSize: 44, color: Color.White })
       Text('一次买断 · 记录一生')
         .fontSize(22)
         .fontWeight(FontWeight.Bold)
         .fontColor(Color.White)
-      Text(`${AppConstants.PRO_PRICE_TEXT} 永久使用 · 同一华为账号下手机 / 平板 / 电脑通用`)
+      // 价格只认应用市场下发的值；未知时不写任何金额
+      Text(this.priceKnown && this.products.length > 0
+        ? `${this.products[0].priceText} 永久使用 · 三端通用`
+        : '永久使用 · 三端通用')
         .fontSize(13)
         .fontColor('rgba(255,255,255,0.92)')
         .textAlign(TextAlign.Center)
@@ -125,9 +125,8 @@ struct ProPage {
         Scroll() {
           ProStoreView({
             title: '解锁时光一秒 Pro',
-            subtitle: '一次买断 · 永久使用 · 无订阅',
+            subtitle: '一次买断 · 永久使用',
             benefits: this.benefits(),
-            comparison: this.comparison(),
             product: this.products.length > 0 ? this.products[0] : undefined,
             priceKnown: this.priceKnown,
             isPro: this.store.isPro,
@@ -156,13 +155,5 @@ struct ProPage {
     .backgroundColor($r('app.color.bg_primary'))
   }
 
-  private comparison(): string[] {
-    return [
-      '日记本数量：免费 1 个，Pro 无限',
-      '影片合成导出：免费 720P 并带片尾署名，Pro 1080P / 4K 无署名',
-      '日期时间戳：免费极简细体，Pro 另有复古胶片与手写体',
-      '配乐与时长：免费保留原声 / 静音 / 1.0s，Pro 可导入本机音乐并选 1.5s / 2s',
-      '整本 ZIP 备份、永远无广告：免费与 Pro 相同'
-    ];
-  }
+
 }

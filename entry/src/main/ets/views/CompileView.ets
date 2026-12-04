@@ -1,10 +1,11 @@
-import { ChoiceChip, Control, Radius, SectionTitle, SettingsGroup, Space, ToastQueue, Type } from 'core-shell';
+import { ChoiceChip, Control, Radius, SectionTitle, SettingsGroup, Space, SymbolIcon, ToastQueue, Type } from 'core-shell';
 import { common } from '@kit.AbilityKit';
+import { BuiltinBgm, BUILTIN_BGMS } from '../common/Constants';
 import { Formats } from '../common/Formats';
 import { DailyClip, ExportQuality, FrameSize, RangeMode, StampStyle } from '../common/Types';
 import { ExportOptionsModel } from '../model/ExportOptionsModel';
 import { AppStore } from '../services/AppStore';
-import { ExportService, BGM_BUILTIN } from '../services/ExportService';
+import { builtinBgmByMarker, builtinBgmMarker, ExportService, isBuiltinBgm } from '../services/ExportService';
 import { EngineJobs } from '../services/MediaEngine';
 import { MediaPickers } from '../services/MediaPickers';
 import { ClipFiles } from '../services/ClipFiles';
@@ -17,6 +18,9 @@ interface RangeInfo {
   to: string;
   clips: DailyClip[];
 }
+
+/** 预览最多合成前 10 段、720P：一整年的片子没必要为了看一眼重编一遍。 */
+const PREVIEW_LIMIT: number = 10;
 
 /** Tab 2：合成人生电影。区间 / 画质 / 时间戳 / 配乐在这里配，预览与导出都走同一套合成引擎。 */
 @ComponentV2
@@ -125,18 +129,8 @@ export struct CompileView {
   }
 
   private selectAudio(mode: string): void {
-    if (mode === 'keep') {
-      this.options.audio = 'keep';
-      return;
-    }
-    if (mode === 'mute') {
-      this.options.audio = 'mute';
-      return;
-    }
-    if (mode === 'builtin') {
-      this.options.audio = 'bgm';
-      this.options.bgmUri = BGM_BUILTIN;
-      this.options.bgmTitle = '内置轻音乐';
+    if (mode === 'keep' || mode === 'mute') {
+      this.options.audio = mode;
       return;
     }
     if (this.needPro('导入本机音乐做配乐')) {
@@ -150,6 +144,13 @@ export struct CompileView {
       this.options.bgmUri = uri;
       this.options.bgmTitle = '本机音乐';
     });
+  }
+
+  /** 内置配乐按曲目 id 标记，Engine 侧再按 id 找回 rawfile。 */
+  private selectBuiltin(bgm: BuiltinBgm): void {
+    this.options.audio = 'bgm';
+    this.options.bgmUri = builtinBgmMarker(bgm.id);
+    this.options.bgmTitle = bgm.title;
   }
 
   private frameSize(): FrameSize {
@@ -205,6 +206,15 @@ export struct CompileView {
     return project ? project.clipDurationMs : 1000;
   }
 
+  /** 预览只合成前 PREVIEW_LIMIT 段，入口文案直接写明段数，避免被当成完整成片。 */
+  private previewLabel(): string {
+    if (this.previewing) {
+      return '正在生成预览…';
+    }
+    const suffix = this.range.clips.length > PREVIEW_LIMIT ? `（前 ${PREVIEW_LIMIT} 段）` : '';
+    return this.previewPath ? `重新预览${suffix}` : `生成预览${suffix}`;
+  }
+
   private async makePreview(): Promise<void> {
     const project = this.store.currentProject();
     if (!project || this.range.clips.length === 0 || this.previewing) {
@@ -213,9 +223,8 @@ export struct CompileView {
     this.previewing = true;
     ToastQueue.show('正在生成预览…');
     try {
-      // 预览只取前 10 段、720P：一整年的片子没必要为了预览重编一遍
       const plan = await ExportService.preparePlan(this.store.requireContext(), project, this.range.clips,
-        this.options.toOptions(), '720p', 10);
+        this.options.toOptions(), '720p', PREVIEW_LIMIT);
       const outPath = ClipFiles.tempFile(this.store.requireContext(), 'mp4');
       await ExportService.compose(this.store.requireContext(), plan, outPath, EngineJobs.newId());
       this.previewPath = outPath;
@@ -234,7 +243,7 @@ export struct CompileView {
       this.needPro('复古胶片 / 手写体时间戳');
       return false;
     }
-    if (this.options.audio === 'bgm' && this.options.bgmUri !== BGM_BUILTIN && !this.store.isPro) {
+    if (this.options.audio === 'bgm' && !isBuiltinBgm(this.options.bgmUri) && !this.store.isPro) {
       this.needPro('导入本机音乐做配乐');
       return false;
     }
@@ -299,6 +308,20 @@ export struct CompileView {
       this.resultTitle);
   }
 
+  /** 配乐里的固定选项（原声 / 静音 / 本机 BGM）；内置曲目按 BUILTIN_BGMS 单独渲染。 */
+  @Builder
+  audioChip(mode: string, label: string, pro: boolean) {
+    Row() {
+      ChoiceChip({
+        label: label,
+        selected: this.audioSelected(mode),
+        isPro: pro,
+        onSelect: () => this.selectAudio(mode)
+      })
+    }
+    .margin({ right: 8, bottom: 8 })
+  }
+
   @Builder
   volumeRow(label: string, value: number, onChange: (value: number) => void) {
     Row({ space: 12 }) {
@@ -340,10 +363,7 @@ export struct CompileView {
             if (this.range.clips.length === 0) {
               Stack({ alignContent: Alignment.Center }) {
                 Column({ space: Space.m }) {
-                  Image($r('app.media.ic_shell_calendar'))
-                    .width(28)
-                    .height(28)
-                    .fillColor($r('app.color.ink_secondary'))
+                  SymbolIcon({ symbol: $r('sys.symbol.calendar'), iconSize: 30, color: $r('app.color.ink_secondary') })
                   Text('还没有片段')
                     .fontSize(Type.title)
                     .fontColor($r('app.color.ink_primary'))
@@ -363,10 +383,7 @@ export struct CompileView {
                   ClipPlayer({ srcPath: this.previewPath })
                 } else {
                   ThumbImage({ path: this.posterPath(), radius: 16 })
-                  Image($r('app.media.ic_shell_play'))
-                    .width(44)
-                    .height(44)
-                    .fillColor('rgba(255,255,255,0.92)')
+                  SymbolIcon({ symbol: $r('sys.symbol.play_fill'), iconSize: 46, color: 'rgba(255,255,255,0.92)' })
                     .position({ x: '50%', y: '50%' })
                     .translate({ x: -22, y: -22 })
                 }
@@ -390,7 +407,7 @@ export struct CompileView {
                 }
               })
 
-              Text(this.previewing ? '正在生成预览…' : (this.previewPath ? '重新预览' : '点击画面生成预览'))
+              Text(this.previewLabel())
                 .fontSize(Type.caption)
                 .fontColor(this.previewPath ? $r('app.color.accent_text') : $r('app.color.ink_secondary'))
                 .onClick(() => {
@@ -456,17 +473,19 @@ export struct CompileView {
             }
             SectionTitle({ text: '配乐', inset: 0 })
             Flex({ wrap: FlexWrap.Wrap }) {
-              ForEach(['keep', 'mute', 'builtin', 'device'], (mode: string) => {
+              this.audioChip('keep', '保留原声', false)
+              this.audioChip('mute', '静音', false)
+              ForEach(BUILTIN_BGMS, (bgm: BuiltinBgm) => {
                 Row() {
                   ChoiceChip({
-                    label: this.audioLabel(mode),
-                    selected: this.audioSelected(mode),
-                    isPro: mode === 'device',
-                    onSelect: () => this.selectAudio(mode)
+                    label: bgm.title,
+                    selected: this.builtinSelected(bgm),
+                    onSelect: () => this.selectBuiltin(bgm)
                   })
                 }
                 .margin({ right: 8, bottom: 8 })
-              }, (mode: string) => mode)
+              }, (bgm: BuiltinBgm) => bgm.id)
+              this.audioChip('device', '本机 BGM', true)
             }
             if (this.options.audio !== 'mute') {
               this.volumeRow('原声音量', Math.round(this.options.originalVolume * 100),
@@ -491,21 +510,10 @@ export struct CompileView {
                     this.options.withOutro = on;
                   })
               } else {
-                Row({ space: Space.xs }) {
-                  Text('1 秒')
-                    .fontSize(Type.caption)
-                    .fontColor($r('app.color.ink_secondary'))
-                  Image($r('app.media.ic_shell_lock'))
-                    .width(14)
-                    .height(14)
-                    .fillColor($r('app.color.pro_gold'))
-                }
-                .padding({ left: Space.s, right: Space.s, top: 4, bottom: 4 })
-                .backgroundColor($r('app.color.accent_soft'))
-                .borderRadius(10)
-                .onClick(() => {
-                  this.needPro('关闭片尾署名');
-                })
+                SymbolIcon({ symbol: $r('sys.symbol.lock'), iconSize: 18, color: $r('app.color.pro_gold') })
+                  .onClick(() => {
+                    this.needPro('关闭片尾署名');
+                  })
               }
             }
             .width('100%')
@@ -602,9 +610,10 @@ export struct CompileView {
     .height('100%')
     .backgroundColor($r('app.color.bg_primary'))
     .bindSheet(this.showProGate, this.proGateContent(), {
-      detents: [SheetSize.MEDIUM],
+      detents: [SheetSize.MEDIUM, SheetSize.LARGE],
       preferType: SheetType.BOTTOM,
-      showClose: true,
+      dragBar: true,
+      showClose: false,
       backgroundColor: $r('app.color.bg_primary'),
       onWillDismiss: (action: DismissSheetAction) => {
         this.showProGate = false;
@@ -616,8 +625,8 @@ export struct CompileView {
   @Builder
   proGateContent() {
     ProGateSheet({
-      title: this.proGateTitle,
-      highlight: '解锁后可用，一次买断永久使用',
+      title: this.proGateTitle || 'Pro',
+      highlight: '一次买断，永久解锁全部 Pro 能力',
       onUnlock: () => {
         this.showProGate = false;
         setTimeout(() => {
@@ -654,23 +663,19 @@ export struct CompileView {
     return style === 'hand' ? '手写体' : '无';
   }
 
-  private audioLabel(mode: string): string {
-    if (mode === 'keep') {
-      return '保留原声';
-    }
-    if (mode === 'mute') {
-      return '静音';
-    }
-    return mode === 'builtin' ? '内置轻音乐' : '本机 BGM';
-  }
-
   private audioSelected(mode: string): boolean {
-    if (mode === 'builtin') {
-      return this.options.audio === 'bgm' && this.options.bgmUri === BGM_BUILTIN;
-    }
     if (mode === 'device') {
-      return this.options.audio === 'bgm' && this.options.bgmUri !== BGM_BUILTIN;
+      return this.options.audio === 'bgm' && !isBuiltinBgm(this.options.bgmUri);
     }
     return this.options.audio === mode;
+  }
+
+  /** 选中态按曲目 id 判断，旧标记 'builtin' 也能落到第一首上。 */
+  private builtinSelected(bgm: BuiltinBgm): boolean {
+    if (this.options.audio !== 'bgm') {
+      return false;
+    }
+    const current: BuiltinBgm | null = builtinBgmByMarker(this.options.bgmUri);
+    return current !== null && current.id === bgm.id;
   }
 }

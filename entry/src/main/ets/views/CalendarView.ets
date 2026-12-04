@@ -1,4 +1,4 @@
-import { ConfirmDialog, Control, EmptyState, Layout, QuickAction, Radius, Space, ToastQueue, Type } from 'core-shell';
+import { ConfirmDialog, Control, EmptyState, Layout, QuickAction, Radius, Space, SymbolIcon, ToastQueue, Type } from 'core-shell';
 import { AppConstants } from '../common/Constants';
 import { buildMonthCells, DayCell, elapsedDaysInMonth, recordedInMonth, streakCount } from '../common/Calendar';
 import { Formats } from '../common/Formats';
@@ -6,7 +6,6 @@ import { MomentProject } from '../common/Types';
 import { AppStore } from '../services/AppStore';
 import { ClipFiles } from '../services/ClipFiles';
 import { DailyPreviewSheet } from '../components/DailyPreviewSheet';
-import { ProjectSheet } from '../components/ProjectSheet';
 import { ProGateSheet } from '../components/ProGateSheet';
 import { SourceSheet } from '../components/SourceSheet';
 import { ThumbImage } from '../components/ThumbImage';
@@ -141,10 +140,7 @@ export struct CalendarView {
   @Builder
   circleButton(icon: Resource, label: string, enabled: boolean, action: () => void) {
     Button({ type: ButtonType.Circle }) {
-      Image(icon)
-        .width(16)
-        .height(16)
-        .fillColor($r('app.color.ink_primary'))
+      SymbolIcon({ symbol: icon, iconSize: 20, color: $r('app.color.ink_primary') })
     }
     .width(36)
     .height(36)
@@ -182,10 +178,7 @@ export struct CalendarView {
         this.dateNumber(cell.dayOfMonth, true)
       } else if (cell.isToday) {
         Column({ space: 2 }) {
-          Image($r('app.media.ic_shell_plus'))
-            .width(22)
-            .height(22)
-            .fillColor($r('app.color.accent_text'))
+          SymbolIcon({ symbol: $r('sys.symbol.plus'), iconSize: 24, color: $r('app.color.accent_text') })
           Text('今天')
             .fontSize(12)
             .fontWeight(FontWeight.Medium)
@@ -250,10 +243,7 @@ export struct CalendarView {
       // 顶栏：项目本切换胶囊 + 快捷合成
       Row() {
         Row({ space: 6 }) {
-          Image($r('app.media.ic_shell_film'))
-            .width(18)
-            .height(18)
-            .fillColor($r('app.color.ink_primary'))
+          SymbolIcon({ symbol: $r('sys.symbol.film'), iconSize: 20, color: $r('app.color.ink_primary') })
           Text(this.project()?.name ?? '时光一秒')
             .fontSize(15)
             .fontWeight(FontWeight.Bold)
@@ -261,20 +251,13 @@ export struct CalendarView {
             .maxLines(1)
             .constraintSize({ maxWidth: 180 })
             .textOverflow({ overflow: TextOverflow.Ellipsis })
-          Image($r('app.media.ic_shell_chevron_down'))
-            .width(16)
-            .height(16)
-            .fillColor($r('app.color.ink_secondary'))
         }
         .height(44)
         .padding({ left: 14, right: 12 })
         .backgroundColor($r('app.color.bg_card'))
         .border({ width: 1, color: $r('app.color.line') })
         .borderRadius(22)
-        .accessibilityText('切换项目本')
-        .onClick(() => {
-          this.sheet = 'projects';
-        })
+        .accessibilityText('当前项目本')
         Blank()
         if (this.streak() >= 2) {
           Text(`连续 ${this.streak()} 天`)
@@ -289,14 +272,14 @@ export struct CalendarView {
 
       // 月份切换 + 本月进度
       Row({ space: 6 }) {
-        this.circleButton($r('app.media.ic_shell_back'), '上一个月', true, () => this.shiftMonth(-1))
+        this.circleButton($r('sys.symbol.chevron_left'), '上一个月', true, () => this.shiftMonth(-1))
         Text(Formats.monthTitle(Formats.parseKey(this.store.viewMonthKey)))
           .fontSize(17)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.ink_primary'))
           .fontFeature('"tnum" on')
           .padding({ left: 2, right: 2 })
-        this.circleButton($r('app.media.ic_shell_chevron_right'), '下一个月', !this.isCurrentMonth(),
+        this.circleButton($r('sys.symbol.chevron_right'), '下一个月', !this.isCurrentMonth(),
           () => this.shiftMonth(1))
         Blank()
         // 右侧只放一个胶囊，两个并排在窄屏上会溢出：翻到别的月份时，「回到今天」顶替本月统计
@@ -389,6 +372,7 @@ export struct CalendarView {
     .backgroundColor($r('app.color.bg_card'))
     .borderRadius(Radius.card)
     .shadow({ radius: 16, color: '#1433291F', offsetY: 6 })
+    .onClick(() => this.onTodayAction())
   }
 
   private quickTitle(): string {
@@ -415,21 +399,16 @@ export struct CalendarView {
         .fontColor($r('app.color.ink_primary'))
         .width('100%')
         .padding({ left: this.gutter(), right: this.gutter(), top: Space.m })
-      Column() {
-        EmptyState({
-          title: '选一本，开始记今天的 1 秒',
-          actions: this.templates(),
-          onAction: (index: number) => {
-            const actions = this.templates();
-            this.createFromTemplate(actions[index].title);
-          }
-        }) {
-          this.miniMonth()
+      EmptyState({
+        title: '选一本，开始记今天的 1 秒',
+        actions: this.templates(),
+        onAction: (index: number) => {
+          const actions = this.templates();
+          this.createFromTemplate(actions[index].title);
         }
+      }) {
+        this.miniMonth()
       }
-      .layoutWeight(1)
-      .width('100%')
-      .justifyContent(FlexAlign.Center)
     }
     .width('100%')
     .height('100%')
@@ -521,47 +500,27 @@ export struct CalendarView {
     const options: SheetOptions = {
       detents: isSource ? [SheetSize.FIT_CONTENT, SheetSize.MEDIUM] : [SheetSize.FIT_CONTENT, SheetSize.LARGE],
       preferType: SheetType.BOTTOM,
-      showClose: !isSource,
-      dragBar: isSource,
+      // 统一：系统把手 + 面板内自绘标题；设了系统 title 系统就不画把手了
+      dragBar: true,
+      showClose: false,
       backgroundColor: $r('app.color.bg_primary'),
       onWillDismiss: (action: DismissSheetAction) => {
         this.sheet = '';
         action.dismiss();
       }
     };
-    if (this.sheet === 'projects') {
-      options.title = { title: '我的项目本' };
-    } else if (this.sheet === 'preview') {
-      options.title = { title: `${Formats.dayTitle(Formats.parseKey(this.previewDate))} 的 1 秒` };
-    } else if (this.sheet === 'pro') {
-      options.title = { title: 'Pro' };
-    }
     return options;
   }
 
   @Builder
   sheetContent() {
-    if (this.sheet === 'projects') {
-      this.ProjectSheet()
-    } else if (this.sheet === 'source') {
+    if (this.sheet === 'source') {
       this.sourceSheet()
     } else if (this.sheet === 'preview') {
       this.previewSheet()
     } else if (this.sheet === 'pro') {
       this.proGateSheet()
     }
-  }
-
-  @Builder
-  ProjectSheet() {
-    ProjectSheet({
-      onDismiss: () => {
-        this.sheet = '';
-      },
-      onNeedPro: () => {
-        this.switchSheet('pro', '无限项目本');
-      }
-    })
   }
 
   @Builder
@@ -600,8 +559,8 @@ export struct CalendarView {
   @Builder
   proGateSheet() {
     ProGateSheet({
-      title: this.proGateTitle,
-      highlight: '解锁后可用，一次买断永久使用',
+      title: this.proGateTitle || 'Pro',
+      highlight: '一次买断，永久解锁全部 Pro 能力',
       onUnlock: () => {
         this.sheet = '';
         setTimeout(() => {

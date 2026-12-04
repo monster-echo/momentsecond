@@ -1,4 +1,5 @@
 import { Control, Space, Type } from '../Layout';
+import { SymbolIcon } from './SymbolIcon';
 
 /**
  * 选项胶囊：选中时实底 + 白字，未选中白底描边。
@@ -19,12 +20,11 @@ export struct ChoiceChip {
         .fontWeight(FontWeight.Medium)
         .fontColor(this.selected ? Color.White : $r('app.color.ink_primary'))
       if (this.isPro) {
-        Image($r('app.media.ic_shell_lock'))
-          .width(12)
-          .height(12)
-          .fillColor(this.selected ? Color.White : $r('app.color.pro_gold'))
-          .opacity(0.9)
-          .accessibilityLevel('no')
+        SymbolIcon({
+          symbol: $r('sys.symbol.lock'),
+          iconSize: 15,
+          color: this.selected ? Color.White : $r('app.color.pro_gold')
+        })
       }
     }
     .height(Control.chip)

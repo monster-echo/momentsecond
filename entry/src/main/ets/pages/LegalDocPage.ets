@@ -3,7 +3,7 @@ import { AppTopBar, LegalBlock, LegalDocView, PageShell, parseLegalMarkdown } fr
 import { LegalDocParams } from '../common/Types';
 
 /**
- * 法务全文：隐私政策 / 用户协议 / 开源许可。
+ * 法务全文：隐私政策 / 用户协议 / 许可声明。
  * 正文随包内置（resources/rawfile/legal/*.md），不依赖网络，也不跳浏览器。
  */
 @Entry
@@ -26,7 +26,7 @@ struct LegalDocPage {
   }
 
   private title(): string {
-    return this.docType === 'agreement' ? '用户协议' : this.docType === 'licenses' ? '开源许可' : '隐私政策';
+    return this.docType === 'agreement' ? '用户协议' : this.docType === 'licenses' ? '许可声明' : '隐私政策';
   }
 
   private loadBlocks(): LegalBlock[] {

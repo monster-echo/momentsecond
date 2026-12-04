@@ -6,7 +6,7 @@ import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { ComposeClipSpec, ComposeOutroSpec } from 'libmomentmedia.so';
 import { DailyClip, ExportOptions, ExportQuality, FrameSize, MomentProject } from '../common/Types';
-import { AppConstants } from '../common/Constants';
+import { AppConstants, BuiltinBgm, BUILTIN_BGMS } from '../common/Constants';
 import { Formats } from '../common/Formats';
 import { ClipFiles } from './ClipFiles';
 import { StampRenderer } from './StampRenderer';
@@ -15,8 +15,38 @@ import { FileOutput } from './FileOutput';
 
 const TAG = 'MomentExport';
 
-/** 内置配乐在 ExportOptions.bgmUri 里的标记值。 */
+/** 旧的内置配乐标记：历史数据里可能存着它，仍解析到第一首内置曲目。 */
 export const BGM_BUILTIN: string = 'builtin';
+
+/** 新的内置配乐标记前缀：完整值为 `builtin:<id>`，按 id 定位曲目。 */
+export const BGM_BUILTIN_PREFIX: string = 'builtin:';
+
+/** 某首内置配乐在 ExportOptions.bgmUri 里的标记值。 */
+export function builtinBgmMarker(id: string): string {
+  return `${BGM_BUILTIN_PREFIX}${id}`;
+}
+
+/** 按标记（`builtin:<id>` 或旧的 `builtin`）解析回曲目；不是内置标记则返回 null。 */
+export function builtinBgmByMarker(marker: string): BuiltinBgm | null {
+  if (marker === BGM_BUILTIN) {
+    return BUILTIN_BGMS.length > 0 ? BUILTIN_BGMS[0] : null;
+  }
+  if (!marker.startsWith(BGM_BUILTIN_PREFIX)) {
+    return null;
+  }
+  const id = marker.substring(BGM_BUILTIN_PREFIX.length);
+  for (const bgm of BUILTIN_BGMS) {
+    if (bgm.id === id) {
+      return bgm;
+    }
+  }
+  return null;
+}
+
+/** bgmUri 是否指向内置配乐（内置曲目对免费用户开放，不算 Pro 能力）。 */
+export function isBuiltinBgm(marker: string): boolean {
+  return builtinBgmByMarker(marker) !== null;
+}
 
 /** 一次合成的完整输入：切片、叠加层、片尾、配乐与音量。 */
 export interface ComposePlan {
@@ -33,14 +63,14 @@ export interface ComposePlan {
 
 /** 导出成片：准备叠加层 → 引擎合成 → 存相册 / 分享。 */
 export class ExportService {
-  /** 内置轻音乐落一份到缓存（rawfile 不能直接以路径交给引擎）。 */
-  static builtinBgmPath(context: common.Context): string {
-    const path = `${ClipFiles.cacheDir(context)}/bgm_light.m4a`;
+  /** 把内置配乐落一份到缓存（rawfile 不能直接以路径交给引擎）。 */
+  static builtinBgmPath(context: common.Context, bgm: BuiltinBgm): string {
+    const path = `${ClipFiles.cacheDir(context)}/${bgm.rawfile}`;
     if (fs.accessSync(path)) {
       return path;
     }
     try {
-      const bytes = context.resourceManager.getRawFileContentSync('bgm_light.m4a');
+      const bytes = context.resourceManager.getRawFileContentSync(bgm.rawfile);
       const file = fs.openSync(path, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
       fs.writeSync(file.fd, bytes.buffer);
       fs.closeSync(file);
@@ -94,7 +124,8 @@ export class ExportService {
       }
     }
     if (options.audio === 'bgm') {
-      plan.bgmPath = options.bgmUri === BGM_BUILTIN ? ExportService.builtinBgmPath(context) : options.bgmUri;
+      const builtin: BuiltinBgm | null = builtinBgmByMarker(options.bgmUri);
+      plan.bgmPath = builtin ? ExportService.builtinBgmPath(context, builtin) : options.bgmUri;
       // 配乐模式下原声音量为 0 时直接按静音处理，省掉一遍解码
       plan.audio = options.originalVolume <= 0 ? 'mute' : 'keep';
     } else {

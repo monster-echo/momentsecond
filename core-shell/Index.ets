@@ -5,6 +5,7 @@ export { AppTopBar } from './src/main/ets/components/AppTopBar';
 export { PageShell } from './src/main/ets/components/PageShell';
 export { SectionTitle, SettingsGroup, SettingsRow } from './src/main/ets/components/SettingsRows';
 export { ProBadge } from './src/main/ets/components/ProBadge';
+export { SymbolIcon } from './src/main/ets/components/SymbolIcon';
 export { ChoiceChip } from './src/main/ets/components/ChoiceChip';
 export { ToastHost, ToastQueue, ToastState } from './src/main/ets/components/ToastLite';
 export { ModalOverlay } from './src/main/ets/components/ModalOverlay';
