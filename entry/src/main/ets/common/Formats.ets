@@ -6,9 +6,9 @@ import {
   DateRange,
   ExportOptions,
   ExportQuality,
-  FrameSize,
-  MomentProject
+  FrameSize
 } from './Types';
+import { monthRangeFor, yearRangeFor } from '../model/JournalLogic';
 
 /** 画幅 → 各档位分辨率，以及免费 / Pro 的档位规则。 */
 export class Formats {
@@ -56,10 +56,9 @@ export class Formats {
     return '9:16 竖屏';
   }
 
-  /** 可选的单段时长（毫秒）：免费 1.0s，Pro 另有 1.5s / 2.0s。 */
+  /** 可选的单段时长（毫秒）：免费 0.5s / 1.0s，Pro 另有 1.5s / 2.0s / 3.0s。 */
   static clipDurations(isPro: boolean): number[] {
-    return isPro ? [AppConstants.FREE_MAX_CLIP_MS].concat(AppConstants.PRO_CLIP_DURATIONS)
-      : [AppConstants.FREE_MAX_CLIP_MS];
+    return isPro ? AppConstants.ALL_CLIP_DURATIONS.slice() : AppConstants.FREE_CLIP_DURATIONS.slice();
   }
 
   static durationLabel(ms: number): string {
@@ -149,13 +148,16 @@ export class Formats {
   }
 
   static rangeFor(options: ExportOptions, now: Date = new Date()): DateRange {
+    const today = Formats.dateKey(now);
     if (options.rangeMode === 'month') {
-      const range: DateRange = { from: Formats.dateKey(Formats.monthStart(now)), to: Formats.dateKey(now) };
-      return range;
+      const mKey = options.selectedMonthKey ? options.selectedMonthKey : Formats.dateKey(Formats.monthStart(now));
+      const span = monthRangeFor(mKey, today);
+      return { from: span.from, to: span.to };
     }
     if (options.rangeMode === 'year') {
-      const range: DateRange = { from: `${now.getFullYear()}-01-01`, to: Formats.dateKey(now) };
-      return range;
+      const yr = options.selectedYear > 0 ? options.selectedYear : now.getFullYear();
+      const span = yearRangeFor(yr, today);
+      return { from: span.from, to: span.to };
     }
     const range: DateRange = { from: options.rangeFrom, to: options.rangeTo };
     return range;

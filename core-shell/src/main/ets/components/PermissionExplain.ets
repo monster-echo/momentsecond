@@ -23,7 +23,7 @@ export struct PermissionExplain {
             Image(this.icon)
               .width(28)
               .height(28)
-              .fillColor($r('app.color.accent_strong'))
+              .fillColor($r('app.color.accent_text'))
           }
           .width(60)
           .height(60)
@@ -57,7 +57,7 @@ export struct PermissionExplain {
             .fontSize(15)
             .fontWeight(FontWeight.Medium)
             .fontColor(Color.White)
-            .backgroundColor($r('app.color.accent_strong'))
+            .backgroundColor($r('app.color.accent_solid'))
             .borderRadius(14)
             .onClick(() => this.onConfirm())
         }

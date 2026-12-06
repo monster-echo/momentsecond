@@ -4,13 +4,14 @@ import { Radius, SheetHeader, Space, SymbolIcon, Type } from 'core-shell';
 import { MediaPickers } from '../services/MediaPickers';
 import { TrimPageParams } from '../common/Types';
 
-/** 「记录这一天」的三种素材入口：选视频 / 选照片 / 拍照。 */
+/** 「记录这一天」的五种素材入口：选视频 / 拍视频 / 选照片 / 拍照 / 批量补录。 */
 @ComponentV2
 export struct SourceSheet {
   @Param date: string = '';
   @Param dayTitle: string = '';
   @Param clipDurationLabel: string = '1.0s';
   @Event onDismiss: () => void = () => {};
+  @Event onBatchPick: () => void = () => {};
 
   private async openTrim(sourceUri: string, sourceType: 'video' | 'photo'): Promise<void> {
     if (!sourceUri) {
@@ -22,11 +23,16 @@ export struct SourceSheet {
 
   private pick(kind: string): void {
     this.onDismiss();
-    // 让半屏面板先收起，再拉系统选择器，否则两层弹窗会叠在一起
+    // 让半屏面板先收起，再拉系统选择器或系统相机，避免两层弹窗叠在一起
     setTimeout(async () => {
       try {
-        if (kind === 'video') {
+        if (kind === 'batch') {
+          this.onBatchPick();
+        } else if (kind === 'video') {
           await this.openTrim(await MediaPickers.pickVideo(), 'video');
+        } else if (kind === 'recordVideo') {
+          const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+          await this.openTrim(await MediaPickers.takeVideo(context), 'video');
         } else if (kind === 'photo') {
           await this.openTrim(await MediaPickers.pickPhoto(), 'photo');
         } else {
@@ -43,7 +49,7 @@ export struct SourceSheet {
   option(icon: Resource, title: string, subtitle: string, kind: string) {
     Row({ space: Space.m }) {
       Column() {
-        SymbolIcon({ symbol: icon, iconSize: 24, color: $r('app.color.accent_strong') })
+        SymbolIcon({ symbol: icon, iconSize: 24, color: $r('app.color.accent_text') })
       }
       .width(44)
       .height(44)
@@ -64,7 +70,7 @@ export struct SourceSheet {
       SymbolIcon({ symbol: $r('sys.symbol.chevron_right'), iconSize: 20, color: $r('app.color.ink_secondary') })
     }
     .width('100%')
-    .height(68)
+    .height(64)
     .padding({ left: Space.l, right: Space.l })
     .borderRadius(Radius.card)
     .backgroundColor($r('app.color.bg_card'))
@@ -72,11 +78,13 @@ export struct SourceSheet {
   }
 
   build() {
-    Column({ space: Space.m }) {
+    Column({ space: Space.s }) {
       SheetHeader({ title: `记录 ${this.dayTitle}` })
-      this.option($r('sys.symbol.movie'), '选视频', `截取 ${this.clipDurationLabel}`, 'video')
-      this.option($r('sys.symbol.picture'), '选照片', '自动加缓慢推近', 'photo')
-      this.option($r('sys.symbol.camera'), '拍照', '系统相机', 'camera')
+      this.option($r('sys.symbol.movie'), '选视频', `从相册截取 ${this.clipDurationLabel}`, 'video')
+      this.option($r('sys.symbol.video'), '拍视频', '系统相机现录一段', 'recordVideo')
+      this.option($r('sys.symbol.picture'), '选照片', '支持运镜与模糊留白', 'photo')
+      this.option($r('sys.symbol.camera'), '拍照', '系统相机拍摄', 'camera')
+      this.option($r('sys.symbol.rectangle_stack'), '批量补录', '多选最多 31 个照片或视频智能排期', 'batch')
       Blank().height(Space.xl)
     }
     .width('100%')

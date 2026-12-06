@@ -50,7 +50,7 @@ export interface PhotoSpec {
   height: number;
   /** 每行字节数，默认 width × 4 */
   stride?: number;
-  motion?: 'zoomIn' | 'zoomOut' | 'still';
+  motion?: 'zoomIn' | 'zoomOut' | 'panLeft' | 'panRight' | 'still';
 }
 
 export interface RenderClipSpec {
@@ -87,6 +87,7 @@ export interface ComposeSpec {
   outPath: string;
   format: OutputFormatSpec;
   clips: ComposeClipSpec[];
+  intro?: ComposeOutroSpec;
   outro?: ComposeOutroSpec;
   /** keep 保留原声，mute 只留配乐或静音 */
   audio?: 'keep' | 'mute';

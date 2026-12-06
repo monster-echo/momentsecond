@@ -24,8 +24,23 @@ export class MomentDatabase {
       'archive_quality TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)');
     await store.executeSql('CREATE TABLE IF NOT EXISTS clips (' +
       'id TEXT PRIMARY KEY, project_id TEXT NOT NULL, date TEXT NOT NULL, source_type TEXT NOT NULL, ' +
-      'caption TEXT NOT NULL DEFAULT \'\', mute INTEGER NOT NULL DEFAULT 0, ' +
+      'duration_ms INTEGER NOT NULL DEFAULT 0, caption TEXT NOT NULL DEFAULT \'\', ' +
+      'mood TEXT NOT NULL DEFAULT \'\', tag TEXT NOT NULL DEFAULT \'\', mute INTEGER NOT NULL DEFAULT 0, ' +
       'created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, UNIQUE(project_id, date))');
+
+    // 旧版数据库平滑升级：逐列补齐新增字段，已存在时静默跳过
+    const migrations: string[] = [
+      'ALTER TABLE clips ADD COLUMN duration_ms INTEGER NOT NULL DEFAULT 0',
+      'ALTER TABLE clips ADD COLUMN mood TEXT NOT NULL DEFAULT \'\'',
+      'ALTER TABLE clips ADD COLUMN tag TEXT NOT NULL DEFAULT \'\''
+    ];
+    for (const sql of migrations) {
+      try {
+        await store.executeSql(sql);
+      } catch (_e) {
+        // 列已存在，无需重复迁移
+      }
+    }
     MomentDatabase.store = store;
   }
 
@@ -48,12 +63,34 @@ export class MomentDatabase {
       'project_id': c.projectId,
       'date': c.date,
       'source_type': c.sourceType,
+      'duration_ms': c.durationMs,
       'caption': c.caption,
+      'mood': c.mood,
+      'tag': c.tag,
       'mute': c.mute ? 1 : 0,
       'created_at': c.createdAt,
       'updated_at': c.updatedAt
     };
     return bucket;
+  }
+
+  private static readClipRow(rs: relationalStore.ResultSet): DailyClip {
+    const durIdx = rs.getColumnIndex('duration_ms');
+    const moodIdx = rs.getColumnIndex('mood');
+    const tagIdx = rs.getColumnIndex('tag');
+    return {
+      id: rs.getString(rs.getColumnIndex('id')),
+      projectId: rs.getString(rs.getColumnIndex('project_id')),
+      date: rs.getString(rs.getColumnIndex('date')),
+      sourceType: rs.getString(rs.getColumnIndex('source_type')) as ClipSource,
+      durationMs: durIdx >= 0 ? rs.getLong(durIdx) : 0,
+      caption: rs.getString(rs.getColumnIndex('caption')),
+      mood: moodIdx >= 0 ? rs.getString(moodIdx) : '',
+      tag: tagIdx >= 0 ? rs.getString(tagIdx) : '',
+      mute: rs.getLong(rs.getColumnIndex('mute')) !== 0,
+      createdAt: rs.getLong(rs.getColumnIndex('created_at')),
+      updatedAt: rs.getLong(rs.getColumnIndex('updated_at'))
+    };
   }
 
   static async listProjects(): Promise<MomentProject[]> {
@@ -120,16 +157,53 @@ export class MomentDatabase {
     try {
       if (rs.goToFirstRow()) {
         do {
-          out.push({
-            id: rs.getString(rs.getColumnIndex('id')),
-            projectId: rs.getString(rs.getColumnIndex('project_id')),
-            date: rs.getString(rs.getColumnIndex('date')),
-            sourceType: rs.getString(rs.getColumnIndex('source_type')) as ClipSource,
-            caption: rs.getString(rs.getColumnIndex('caption')),
-            mute: rs.getLong(rs.getColumnIndex('mute')) !== 0,
-            createdAt: rs.getLong(rs.getColumnIndex('created_at')),
-            updatedAt: rs.getLong(rs.getColumnIndex('updated_at'))
-          });
+          out.push(MomentDatabase.readClipRow(rs));
+        } while (rs.goToNextRow());
+      }
+    } finally {
+      rs.close();
+    }
+    return out;
+  }
+
+  /** 全部项目本的切片元数据（供 WebDAV 日记同步使用）。 */
+  static async listAllClips(): Promise<DailyClip[]> {
+    const out: DailyClip[] = [];
+    const store = MomentDatabase.store;
+    if (!store) {
+      return out;
+    }
+    const predicates = new relationalStore.RdbPredicates('clips');
+    predicates.orderByAsc('date');
+    const rs = await store.query(predicates);
+    try {
+      if (rs.goToFirstRow()) {
+        do {
+          out.push(MomentDatabase.readClipRow(rs));
+        } while (rs.goToNextRow());
+      }
+    } finally {
+      rs.close();
+    }
+    return out;
+  }
+
+  /** 按日期倒序读取指定项目本已记录的日期，用于精确统计天数与定位最新缩略图。 */
+  static async listClipDatesDesc(projectId: string): Promise<string[]> {
+    const out: string[] = [];
+    const store = MomentDatabase.store;
+    if (!store) {
+      return out;
+    }
+    const predicates = new relationalStore.RdbPredicates('clips');
+    predicates.equalTo('project_id', projectId);
+    predicates.orderByDesc('date');
+    const rs = await store.query(predicates, ['date']);
+    try {
+      const idx = rs.getColumnIndex('date');
+      if (idx >= 0 && rs.goToFirstRow()) {
+        do {
+          out.push(rs.getString(idx));
         } while (rs.goToNextRow());
       }
     } finally {

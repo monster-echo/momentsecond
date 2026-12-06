@@ -4,7 +4,8 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { FormBridge, FormSnapshotStore } from 'core-widget';
 import { AppStore } from '../services/AppStore';
 import { Formats } from '../common/Formats';
-import { streakCount } from '../common/Calendar';
+import { recordedThisYear, streakCount } from '../common/Calendar';
+import { recentSevenDayDots, WeekDayDot } from '../model/JournalLogic';
 
 const TAG = 'MomentWidget';
 
@@ -13,14 +14,16 @@ export class ThumbImageHolder {
   thumb: number = -1;
 }
 
-/** 推给卡片的数据：桌面进程只做展示，所有取数都在这里完成。 */
+/** 推给 2×2 与 2×4 服务卡片的数据：桌面进程只做展示，所有取数都在这里完成。 */
 export interface CardPayload {
   projectName: string;
   todayDone: boolean;
   streak: number;
+  yearCount: number;
   dayTitle: string;
   thumbPath: string;
   hasThumb: boolean;
+  weekDays: WeekDayDot[];
   formImages?: ThumbImageHolder;
 }
 
@@ -28,14 +31,18 @@ export interface CardPayload {
 export class WidgetPublisher {
   static buildPayload(store: AppStore, thumbFd: number): CardPayload {
     const project = store.currentProject();
-    const today = Formats.dateKey(new Date());
+    const now = new Date();
+    const today = Formats.dateKey(now);
+    const dates = store.clips.map((c): string => c.date);
     const payload: CardPayload = {
       projectName: project ? project.name : '时光一秒',
       todayDone: store.clipOn(today) !== null,
       streak: streakCount(store.clips, today),
-      dayTitle: Formats.dayTitle(new Date()),
+      yearCount: recordedThisYear(store.clips, today),
+      dayTitle: Formats.dayTitle(now),
       thumbPath: store.latestThumbPath(),
-      hasThumb: false
+      hasThumb: false,
+      weekDays: recentSevenDayDots(dates, today)
     };
     payload.hasThumb = payload.thumbPath !== '';
     if (thumbFd >= 0) {

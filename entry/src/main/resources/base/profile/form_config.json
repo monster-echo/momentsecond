@@ -19,6 +19,26 @@
       "supportDimensions": [
         "2*2"
       ]
+    },
+    {
+      "name": "weeklyCard",
+      "displayName": "$string:widget_weekly_display_name",
+      "description": "$string:widget_weekly_desc",
+      "src": "./ets/widget/pages/WeeklyCard.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": true
+      },
+      "colorMode": "light",
+      "isDynamic": true,
+      "isDefault": false,
+      "updateEnabled": true,
+      "updateDuration": 1,
+      "defaultDimension": "2*4",
+      "supportDimensions": [
+        "2*4"
+      ]
     }
   ]
 }

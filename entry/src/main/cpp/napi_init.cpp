@@ -534,7 +534,10 @@ void PrepareRender(napi_env env, napi_value spec, NativeJob *job, std::string &e
             static_cast<int>(ReadInt(env, photo, "stride", static_cast<int64_t>(render.photo.width) * 4));
         const std::string motion = ReadString(env, photo, "motion", "zoomIn");
         render.photo.motion = motion == "still" ? mm::MOTION_STILL
-            : motion == "zoomOut" ? mm::MOTION_ZOOM_OUT : mm::MOTION_ZOOM_IN;
+            : motion == "zoomOut" ? mm::MOTION_ZOOM_OUT
+            : motion == "panLeft" ? mm::MOTION_PAN_LEFT
+            : motion == "panRight" ? mm::MOTION_PAN_RIGHT
+            : mm::MOTION_ZOOM_IN;
     }
     render.fit = ReadString(env, spec, "fit", "cover") == "blur" ? mm::FIT_BLUR : mm::FIT_COVER;
     render.audioMode = ReadBool(env, spec, "mute", false) ? mm::AUDIO_MUTE : mm::AUDIO_KEEP;
@@ -588,6 +591,14 @@ void PrepareCompose(napi_env env, napi_value spec, NativeJob *job, std::string &
         compose.clips.push_back(clip);
     }
 
+    napi_value intro = GetNested(env, spec, "intro");
+    if (intro) {
+        compose.introImage = ReadString(env, intro, "image", "");
+        compose.introDurationMs = static_cast<int>(ReadInt(env, intro, "durationMs", 1500));
+        if (compose.introImage.empty()) {
+            compose.introDurationMs = 0;
+        }
+    }
     napi_value outro = GetNested(env, spec, "outro");
     if (outro) {
         compose.outroImage = ReadString(env, outro, "image", "");

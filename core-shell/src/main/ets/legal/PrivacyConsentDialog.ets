@@ -93,7 +93,7 @@ export struct PrivacyConsentDialog {
             .fontSize(15)
             .fontWeight(FontWeight.Medium)
             .fontColor(Color.White)
-            .backgroundColor($r('app.color.accent_strong'))
+            .backgroundColor($r('app.color.accent_solid'))
             .borderRadius(14)
             .onClick(() => this.onAccept())
         }

@@ -4,7 +4,7 @@ import { Formats } from '../common/Formats';
 import { ArchiveQuality, AspectRatio } from '../common/Types';
 import { AppStore } from '../services/AppStore';
 
-/** 新建项目本：名称 + 画幅 + 单段时长 + 归档画质。 */
+/** 新建项目本：名称 + 画幅 + 默认单段时长 + 归档画质。 */
 @ComponentV2
 export struct NewProjectForm {
   @Local store: AppStore = AppStore.getInstance();
@@ -37,46 +37,56 @@ export struct NewProjectForm {
         .fontSize(Type.title)
         .fontColor($r('app.color.ink_primary'))
         .placeholderColor($r('app.color.ink_secondary'))
+        .caretColor($r('app.color.accent'))
         .backgroundColor($r('app.color.bg_card'))
         .borderRadius(Radius.card)
-        .border({ width: 1, color: $r('app.color.line') })
+        .border({ width: 1, color: $r('app.color.field_border') })
         .maxLength(20)
         .onChange((value: string) => this.onName(value))
 
       this.sectionLabel('画幅')
-      Row({ space: 8 }) {
+      Flex({ wrap: FlexWrap.Wrap }) {
         ForEach(['9:16', '16:9', '1:1'] as AspectRatio[], (item: AspectRatio) => {
-          ChoiceChip({
-            label: Formats.aspectLabel(item),
-            selected: this.aspect === item,
-            onSelect: () => this.onAspect(item)
-          })
+          Row() {
+            ChoiceChip({
+              label: Formats.aspectLabel(item),
+              selected: this.aspect === item,
+              onSelect: () => this.onAspect(item)
+            })
+          }
+          .margin({ right: 8, bottom: 8 })
         }, (item: AspectRatio) => item)
       }
       .width('100%')
 
-      this.sectionLabel('单段时长')
-      Row({ space: 8 }) {
-        ForEach([1000, 1500, 2000], (item: number) => {
-          ChoiceChip({
-            label: Formats.durationLabel(item),
-            selected: this.durationMs === item,
-            isPro: !this.store.isPro && item > AppConstants.FREE_MAX_CLIP_MS,
-            onSelect: () => this.onDuration(item)
-          })
+      this.sectionLabel('默认单段时长')
+      Flex({ wrap: FlexWrap.Wrap }) {
+        ForEach(AppConstants.ALL_CLIP_DURATIONS, (item: number) => {
+          Row() {
+            ChoiceChip({
+              label: Formats.durationLabel(item),
+              selected: this.durationMs === item,
+              isPro: !this.store.isPro && item > AppConstants.FREE_MAX_CLIP_MS,
+              onSelect: () => this.onDuration(item)
+            })
+          }
+          .margin({ right: 8, bottom: 8 })
         }, (item: number) => `${item}`)
       }
       .width('100%')
 
       this.sectionLabel('归档画质')
-      Row({ space: 8 }) {
+      Flex({ wrap: FlexWrap.Wrap }) {
         ForEach(['1080p', '4k'] as ArchiveQuality[], (item: ArchiveQuality) => {
-          ChoiceChip({
-            label: item === '4k' ? '4K 超清' : '1080P 高清',
-            selected: this.quality === item,
-            isPro: !this.store.isPro && item === '4k',
-            onSelect: () => this.onQuality(item)
-          })
+          Row() {
+            ChoiceChip({
+              label: item === '4k' ? '4K 超清' : '1080P 高清',
+              selected: this.quality === item,
+              isPro: !this.store.isPro && item === '4k',
+              onSelect: () => this.onQuality(item)
+            })
+          }
+          .margin({ right: 8, bottom: 8 })
         }, (item: ArchiveQuality) => item)
       }
       .width('100%')
@@ -93,7 +103,7 @@ export struct NewProjectForm {
         .fontSize(Type.title)
         .fontWeight(FontWeight.Medium)
         .fontColor(Color.White)
-        .backgroundColor($r('app.color.accent_strong'))
+        .backgroundColor($r('app.color.accent_solid'))
         .borderRadius(Radius.card)
         .enabled(!this.busy)
         .margin({ top: Space.m })

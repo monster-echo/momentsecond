@@ -103,7 +103,7 @@ export struct SettingsRow {
 
       if (this.showToggle) {
         Toggle({ type: ToggleType.Switch, isOn: this.toggleState!! })
-          .selectedColor($r('app.color.accent_strong'))
+          .selectedColor($r('app.color.accent_solid'))
           .enabled(this.rowEnabled)
           .accessibilityText(this.title)
           .onChange(async (on: boolean) => {

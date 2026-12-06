@@ -2,8 +2,7 @@ const storage = new LocalStorage();
 
 /**
  * 「今日一秒」2×2 服务卡片：今天是否已记录 + 连续天数 + 最近一帧缩略图。
- * 数据全部来自主进程写入的 FormBindingData，卡片自身不取数；点整卡回到应用直接开始记录。
- * 背景与文字色写死（不随深浅色切换）：必须在任何壁纸上都可读。
+ * 背景与文字色采用固定高对比暖纸色板（>= 5.6:1），确保任何壁纸下清晰可读。
  */
 @Entry(storage)
 @Component
@@ -14,14 +13,12 @@ struct DailyCard {
   @LocalStorageProp('dayTitle') dayTitle: string = '';
   @LocalStorageProp('hasThumb') hasThumb: boolean = false;
 
-  @State preferMemory: boolean = false;
-
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
       Column({ space: 6 }) {
         Text(this.projectName)
           .fontSize(12)
-          .fontColor('#7E6B57')
+          .fontColor('#6E5B49')
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
@@ -34,10 +31,11 @@ struct DailyCard {
               .maxLines(1)
             Text(`连续 ${this.streak} 天`)
               .fontSize(13)
-              .fontColor(this.streak > 0 ? '#B54A1A' : '#7E6B57')
+              .fontWeight(FontWeight.Medium)
+              .fontColor(this.streak > 0 ? '#A64114' : '#6E5B49')
             Text(this.todayDone ? `${this.dayTitle} 的一秒已存好` : '点一下，记录今天的 1 秒')
               .fontSize(12)
-              .fontColor('#7E6B57')
+              .fontColor('#6E5B49')
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
           }

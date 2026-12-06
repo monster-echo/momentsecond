@@ -5,6 +5,12 @@
     { "name": "EntryAbility_label", "value": "时光一秒" },
     { "name": "reason_publish_agent_reminder", "value": "用于在你设定的时间提醒自己记录今天的 1 秒" },
     { "name": "widget_daily_display_name", "value": "今日一秒" },
-    { "name": "widget_daily_desc", "value": "今天记了没、连续多少天，一点直接记录" }
+    { "name": "widget_daily_desc", "value": "今天记了没、连续多少天，一点直接记录" },
+    { "name": "widget_weekly_display_name", "value": "近七天打卡" },
+    { "name": "widget_weekly_desc", "value": "7 天记录状态点、连击天数、缩略图与快捷记录" },
+    { "name": "shortcut_record", "value": "记录今天 1 秒" },
+    { "name": "shortcut_timeline", "value": "浏览时间轴" },
+    { "name": "shortcut_compile", "value": "合成短片" },
+    { "name": "backup_extension_desc", "value": "时光一秒系统备份与换机恢复服务" }
   ]
 }

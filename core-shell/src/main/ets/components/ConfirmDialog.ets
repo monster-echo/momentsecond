@@ -43,7 +43,7 @@ export struct ConfirmDialog {
             .fontSize(15)
             .fontWeight(FontWeight.Medium)
             .fontColor(Color.White)
-            .backgroundColor(this.danger ? $r('app.color.danger') : $r('app.color.accent_strong'))
+            .backgroundColor(this.danger ? $r('app.color.danger_solid') : $r('app.color.accent_solid'))
             .borderRadius(14)
             .onClick(() => this.onConfirm())
         }

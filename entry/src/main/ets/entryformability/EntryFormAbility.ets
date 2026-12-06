@@ -3,7 +3,7 @@ import { preferences } from '@kit.ArkData';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { Want } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { FormSnapshotStore } from 'core-widget';
+import { dateKeyOf, recentSevenDayDots, WeekDayDot } from '../model/JournalLogic';
 
 const LOG_TAG: string = 'MomentFormAbility';
 const PREFS_NAME: string = 'moment_prefs';
@@ -13,9 +13,11 @@ class SnapshotData {
   projectName: string = '时光一秒';
   todayDone: boolean = false;
   streak: number = 0;
+  yearCount: number = 0;
   dayTitle: string = '';
   thumbPath: string = '';
   hasThumb: boolean = false;
+  weekDays: WeekDayDot[] = recentSevenDayDots([], dateKeyOf(new Date()));
 }
 
 /** formImages 需要「有明确声明类型」的对象；卡片侧固定用 memory://thumb 引用。 */
@@ -27,16 +29,15 @@ class CardPayload {
   projectName: string = '时光一秒';
   todayDone: boolean = false;
   streak: number = 0;
+  yearCount: number = 0;
   dayTitle: string = '';
   hasThumb: boolean = false;
+  weekDays: WeekDayDot[] = [];
   formImages?: ThumbImageHolder;
 }
 
 /**
- * 「今日一秒」桌面卡片的数据提供方。
- *
- * 卡片进程里任何一次 onAddForm 卡住都会让桌面留白，所以这里只做一次同步的偏好读取，
- * 不碰数据库、不发起引擎任务；数据由主进程在每次入库 / 删除后写入快照并主动推送。
+ * 「今日一秒」(2×2) 与「近七天打卡」(2×4) 桌面服务卡片的数据提供方。
  */
 export default class EntryFormAbility extends FormExtensionAbility {
   private thumbFd: number = -1;
@@ -47,7 +48,14 @@ export default class EntryFormAbility extends FormExtensionAbility {
       const store: preferences.Preferences = preferences.getPreferencesSync(this.context, { name: PREFS_NAME });
       const raw: string = store.getSync('widget_snapshot', '') as string;
       if (raw) {
-        return JSON.parse(raw) as SnapshotData;
+        const parsed = JSON.parse(raw) as SnapshotData;
+        if (!Array.isArray(parsed.weekDays) || parsed.weekDays.length === 0) {
+          parsed.weekDays = recentSevenDayDots([], dateKeyOf(new Date()));
+        }
+        if (typeof parsed.yearCount !== 'number') {
+          parsed.yearCount = 0;
+        }
+        return parsed;
       }
     } catch (e) {
       hilog.warn(0x0001, LOG_TAG, 'read snapshot failed: %{public}s', JSON.stringify(e));
@@ -93,7 +101,9 @@ export default class EntryFormAbility extends FormExtensionAbility {
     payload.projectName = data.projectName;
     payload.todayDone = data.todayDone;
     payload.streak = data.streak;
+    payload.yearCount = data.yearCount;
     payload.dayTitle = data.dayTitle;
+    payload.weekDays = data.weekDays;
     const fd = data.hasThumb && data.thumbPath ? this.openThumb(data.thumbPath) : -1;
     payload.hasThumb = fd >= 0;
     if (fd >= 0) {
@@ -104,7 +114,7 @@ export default class EntryFormAbility extends FormExtensionAbility {
     return formBindingData.createFormBindingData(payload);
   }
 
-  onAddForm(want: Want): formBindingData.FormBindingData {
+  onAddForm(_want: Want): formBindingData.FormBindingData {
     return this.toBinding(this.readSnapshot());
   }
 
@@ -126,7 +136,7 @@ export default class EntryFormAbility extends FormExtensionAbility {
     hilog.info(0x0001, LOG_TAG, 'form removed: %{public}s', formId);
   }
 
-  onAcquireFormState(want: Want): formInfo.FormState {
+  onAcquireFormState(_want: Want): formInfo.FormState {
     return formInfo.FormState.READY;
   }
 }

@@ -344,34 +344,99 @@ int RenderPhoto(EncoderSession &session, const RenderSpec &spec, JobControl &job
             static_cast<size_t>(photo.width) * 4);
     }
 
-    const int64_t totalFrames = static_cast<int64_t>(spec.durationMs) * 1000 * format.fps / 1000000;
-    const std::string zoom = photo.motion == MOTION_STILL
-        ? "1"
-        : photo.motion == MOTION_ZOOM_OUT
-            ? "1+0.08-0.08*on/" + std::to_string(totalFrames - 1)
-            : "1+0.08*on/" + std::to_string(totalFrames - 1);
-    const std::string args = "zoom=" + zoom + ":x=iw/2-(iw/zoom/2):y=ih/2-(ih/zoom/2):d=" +
-        std::to_string(totalFrames) + ":s=" + std::to_string(format.width) + "x" + std::to_string(format.height) +
-        ":fps=" + std::to_string(format.fps);
+    const int64_t totalFrames = std::max<int64_t>(1, static_cast<int64_t>(spec.durationMs) * 1000 * format.fps / 1000000);
+    const int64_t denom = std::max<int64_t>(1, totalFrames - 1);
+    const std::string denomStr = std::to_string(denom);
+    std::string zoom = "1";
+    std::string panX = "iw/2-(iw/zoom/2)";
+    std::string panY = "ih/2-(ih/zoom/2)";
+    if (photo.motion == MOTION_ZOOM_IN) {
+        zoom = "1+0.08*on/" + denomStr;
+    } else if (photo.motion == MOTION_ZOOM_OUT) {
+        zoom = "1+0.08-0.08*on/" + denomStr;
+    } else if (photo.motion == MOTION_PAN_LEFT) {
+        zoom = "1.08";
+        panX = "(iw-iw/zoom)*(1-on/" + denomStr + ")";
+    } else if (photo.motion == MOTION_PAN_RIGHT) {
+        zoom = "1.08";
+        panX = "(iw-iw/zoom)*on/" + denomStr;
+    }
+
+    const double scaleFit = std::min(
+        static_cast<double>(format.width) / static_cast<double>(photo.width),
+        static_cast<double>(format.height) / static_cast<double>(photo.height));
+    const int fgWidth = std::clamp(static_cast<int>(std::lround(photo.width * scaleFit)) & ~1, 2, format.width);
+    const int fgHeight = std::clamp(static_cast<int>(std::lround(photo.height * scaleFit)) & ~1, 2, format.height);
+    const bool useBlurBackdrop = (spec.fit == FIT_BLUR) && (fgWidth < format.width || fgHeight < format.height);
 
     FilterGraph graph;
     AVFilterContext *source = AddVideoSource(graph, photo.width, photo.height, AV_PIX_FMT_RGBA,
         AVRational {1, 1}, AVRational {format.fps, 1}, err);
-    // zoompan 是把裁切窗口硬拉到输出尺寸、不保比例的：先把照片居中裁成画幅比例，再在里面做推拉
-    const std::string cropArgs = "w=min(iw,ih*" + std::to_string(format.width) + "/" + std::to_string(format.height) +
-        "):h=ow*" + std::to_string(format.height) + "/" + std::to_string(format.width);
-    AVFilterContext *crop = source ? graph.Add("crop", cropArgs.c_str(), err) : nullptr;
-    AVFilterContext *zoomPan = crop ? graph.Add("zoompan", args.c_str(), err) : nullptr;
-    AVFilterContext *normalize = zoomPan
-        ? graph.Add("format", av_get_pix_fmt_name(session.video().pixFmt()), err) : nullptr;
-    AVFilterContext *sink = normalize ? AddVideoSink(graph, err) : nullptr;
-    if (!sink) {
+    if (!source) {
         return AVERROR(EINVAL);
     }
-    FilterGraph::Link(source, 0, crop, 0);
-    FilterGraph::Link(crop, 0, zoomPan, 0);
-    FilterGraph::Link(zoomPan, 0, normalize, 0);
-    FilterGraph::Link(normalize, 0, sink, 0);
+    AVFilterContext *sink = nullptr;
+    if (useBlurBackdrop) {
+        // FIT_BLUR：底层先缩到 1/8 做高斯模糊再铺满画幅；前景保留完整原图长宽比做 Ken Burns 推拉/摇移
+        const int bgWidth = std::max(16, (format.width / 8) & ~1);
+        const int bgHeight = std::max(16, (format.height / 8) & ~1);
+        const std::string bgZoomArgs = "zoom=1:x=0:y=0:d=" + std::to_string(totalFrames) +
+            ":s=" + std::to_string(format.width) + "x" + std::to_string(format.height) +
+            ":fps=" + std::to_string(format.fps);
+        const std::string fgZoomArgs = "zoom=" + zoom + ":x=" + panX + ":y=" + panY + ":d=" +
+            std::to_string(totalFrames) + ":s=" + std::to_string(fgWidth) + "x" + std::to_string(fgHeight) +
+            ":fps=" + std::to_string(format.fps);
+
+        AVFilterContext *split = graph.Add("split", "2", err);
+        AVFilterContext *bgFmt = split ? graph.Add("format", "yuv420p", err) : nullptr;
+        AVFilterContext *bgScale = bgFmt ? graph.Add("scale",
+            ("w=" + std::to_string(bgWidth) + ":h=" + std::to_string(bgHeight) +
+                ":force_original_aspect_ratio=increase:force_divisible_by=2:flags=bilinear").c_str(), err) : nullptr;
+        AVFilterContext *bgCrop = bgScale ? graph.Add("crop",
+            ("w=" + std::to_string(bgWidth) + ":h=" + std::to_string(bgHeight)).c_str(), err) : nullptr;
+        AVFilterContext *blur = bgCrop ? graph.Add("gblur", "sigma=14", err) : nullptr;
+        AVFilterContext *bgZoom = blur ? graph.Add("zoompan", bgZoomArgs.c_str(), err) : nullptr;
+        AVFilterContext *fgZoom = split ? graph.Add("zoompan", fgZoomArgs.c_str(), err) : nullptr;
+        AVFilterContext *overlay = (bgZoom && fgZoom) ? graph.Add("overlay",
+            "x=(main_w-overlay_w)/2:y=(main_h-overlay_h)/2", err) : nullptr;
+        AVFilterContext *normalize = overlay
+            ? graph.Add("format", av_get_pix_fmt_name(session.video().pixFmt()), err) : nullptr;
+        sink = normalize ? AddVideoSink(graph, err) : nullptr;
+        if (!sink) {
+            return AVERROR(EINVAL);
+        }
+        FilterGraph::Link(source, 0, split, 0);
+        FilterGraph::Link(split, 0, bgFmt, 0);
+        FilterGraph::Link(bgFmt, 0, bgScale, 0);
+        FilterGraph::Link(bgScale, 0, bgCrop, 0);
+        FilterGraph::Link(bgCrop, 0, blur, 0);
+        FilterGraph::Link(blur, 0, bgZoom, 0);
+        FilterGraph::Link(split, 1, fgZoom, 0);
+        FilterGraph::Link(bgZoom, 0, overlay, 0);
+        FilterGraph::Link(fgZoom, 0, overlay, 1);
+        FilterGraph::Link(overlay, 0, normalize, 0);
+        FilterGraph::Link(normalize, 0, sink, 0);
+    } else {
+        const std::string args = "zoom=" + zoom + ":x=" + panX + ":y=" + panY + ":d=" +
+            std::to_string(totalFrames) + ":s=" + std::to_string(format.width) + "x" + std::to_string(format.height) +
+            ":fps=" + std::to_string(format.fps);
+        // zoompan 是把裁切窗口拉到输出尺寸、不保比例的：先把照片居中裁成画幅比例，再在里面做推拉/摇移
+        const std::string cropArgs = "w=min(iw,ih*" + std::to_string(format.width) + "/" +
+            std::to_string(format.height) + "):h=ow*" + std::to_string(format.height) + "/" +
+            std::to_string(format.width);
+        AVFilterContext *crop = graph.Add("crop", cropArgs.c_str(), err);
+        AVFilterContext *zoomPan = crop ? graph.Add("zoompan", args.c_str(), err) : nullptr;
+        AVFilterContext *normalize = zoomPan
+            ? graph.Add("format", av_get_pix_fmt_name(session.video().pixFmt()), err) : nullptr;
+        sink = normalize ? AddVideoSink(graph, err) : nullptr;
+        if (!sink) {
+            return AVERROR(EINVAL);
+        }
+        FilterGraph::Link(source, 0, crop, 0);
+        FilterGraph::Link(crop, 0, zoomPan, 0);
+        FilterGraph::Link(zoomPan, 0, normalize, 0);
+        FilterGraph::Link(normalize, 0, sink, 0);
+    }
     ret = graph.Config(err);
     if (ret < 0) {
         return ret;

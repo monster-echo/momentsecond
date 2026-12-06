@@ -17,8 +17,10 @@ enum FitMode {
 
 enum PhotoMotion {
     MOTION_STILL = 0,
-    MOTION_ZOOM_IN = 1,  // 缓慢推进
-    MOTION_ZOOM_OUT = 2, // 缓慢拉远
+    MOTION_ZOOM_IN = 1,   // 缓慢推进
+    MOTION_ZOOM_OUT = 2,  // 缓慢拉远
+    MOTION_PAN_LEFT = 3,  // 向左平移
+    MOTION_PAN_RIGHT = 4, // 向右平移
 };
 
 enum AudioMode {
@@ -107,6 +109,9 @@ struct ComposeSpec {
     std::string outPath;
     OutputFormat format;
     std::vector<ComposeClip> clips;
+
+    std::string introImage; // 片头标题卡（可选）
+    int introDurationMs = 0;
 
     std::string outroImage; // 片尾署名卡（免费版）
     int outroDurationMs = 0;

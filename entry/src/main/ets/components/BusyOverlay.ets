@@ -31,11 +31,12 @@ export struct BusyOverlay {
             .fontFeature('"tnum" on')
           if (this.store.busyCancellable) {
             Button(this.cancelLabel)
-              .height(36)
+              .height(44)
+              .padding({ left: 24, right: 24 })
               .fontSize(14)
               .fontColor(Color.White)
-              .backgroundColor('rgba(255,255,255,0.16)')
-              .borderRadius(18)
+              .backgroundColor('rgba(255,255,255,0.18)')
+              .borderRadius(22)
               .onClick(() => this.onCancel())
           }
         }

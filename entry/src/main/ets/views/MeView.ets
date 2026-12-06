@@ -1,32 +1,64 @@
-import { Want, common } from '@kit.AbilityKit';
-import { ConfirmDialog, Control, ModalOverlay, Radius, SectionTitle, SettingsGroup, SettingsRow, Space, SymbolIcon, ToastQueue, Type } from 'core-shell';
+import { bundleManager, Want, common } from '@kit.AbilityKit';
+import { pasteboard } from '@kit.BasicServicesKit';
+import {
+  ConfirmDialog,
+  Control,
+  ModalOverlay,
+  Radius,
+  SectionTitle,
+  SettingsGroup,
+  SettingsRow,
+  Space,
+  SymbolIcon,
+  ToastQueue,
+  Type
+} from 'core-shell';
+import { Colors } from '../common/Colors';
 import { AppConstants } from '../common/Constants';
 import { Formats } from '../common/Formats';
+import { WebDavConfig } from '../model/SyncProtocol';
 import { AppStore, ProPrice } from '../services/AppStore';
 import { BackupPreview, BackupService } from '../services/BackupService';
 import { ClipFiles } from '../services/ClipFiles';
+import { WebDavSync } from '../services/WebDavSync';
 import { ProGateSheet } from '../components/ProGateSheet';
 
-/** Tab 3：我的 / 设置与本地备份。设置项的顺序遵循全系列统一的设置页结构。 */
+/** Tab 3：我的 / 设置、本地备份与可选 WebDAV 日记云同步。 */
 @ComponentV2
 export struct MeView {
-  @Local section: string = '';
   @Local store: AppStore = AppStore.getInstance();
-  @Local priceText: string = '';
-  @Local priceKnown: boolean = false;
+  @Local webdav: WebDavSync = WebDavSync.getInstance();
+  @Local appVersion: string = AppConstants.APP_VERSION;
   @Local restorePreview: BackupPreview | null = null;
-  /** 当前打开的半屏面板：'' / restore / pro。 */
+  @Local confirmOverwriteRestore: boolean = false;
+  /** 当前打开的半屏面板：'' / pro。 */
   @Local sheet: string = '';
   @Local showClearCache: boolean = false;
   @Local working: boolean = false;
+  @Local davUrl: string = '';
+  @Local davUser: string = '';
+  @Local davPass: string = '';
+  @Local davTesting: boolean = false;
 
   aboutToAppear(): void {
-    if (!this.store.isPro && this.priceText === '') {
-      this.store.queryProPrice(this.abilityContext()).then((price: ProPrice) => {
-        this.priceText = price.priceText;
-        this.priceKnown = price.known;
+    this.appVersion = this.resolveBundleVersion();
+    this.webdav.ensureLoaded(this.store);
+    this.davUrl = this.webdav.config.url;
+    this.davUser = this.webdav.config.username;
+    this.davPass = this.webdav.config.password;
+    if (!this.store.isPro && !this.store.proPriceKnown) {
+      this.store.queryProPrice(this.abilityContext()).then((_price: ProPrice) => {
       }).catch(() => {
       });
+    }
+  }
+
+  private resolveBundleVersion(): string {
+    try {
+      const info = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
+      return info.versionName || AppConstants.APP_VERSION;
+    } catch (_e) {
+      return AppConstants.APP_VERSION;
     }
   }
 
@@ -87,7 +119,6 @@ export struct MeView {
     }
   }
 
-  /** 合并 / 覆盖都要落在同一个项目本里；备份对应的项目本不存在且免费版已用掉名额时，先拦在 Pro 上。 */
   private canImport(): boolean {
     const preview = this.restorePreview;
     if (!preview) {
@@ -97,20 +128,34 @@ export struct MeView {
     return exists || this.store.canAddProject();
   }
 
-  private applyRestore(overwrite: boolean): void {
+  private requestOverwriteRestore(): void {
     const preview = this.restorePreview;
     if (!preview || this.working) {
       return;
     }
     if (!this.canImport()) {
-      // 先收起恢复弹层（顺带清掉解压出来的临时目录），再弹付费预览
       this.closeRestore();
       setTimeout(() => {
         this.sheet = 'pro';
       }, 180);
       return;
     }
-    // 先收面板再落盘：导入会重建整个 Store，弹层留到最后会被重建打断
+    this.confirmOverwriteRestore = true;
+  }
+
+  private applyRestore(overwrite: boolean): void {
+    const preview = this.restorePreview;
+    if (!preview || this.working) {
+      return;
+    }
+    if (!this.canImport()) {
+      this.closeRestore();
+      setTimeout(() => {
+        this.sheet = 'pro';
+      }, 180);
+      return;
+    }
+    this.confirmOverwriteRestore = false;
     this.restorePreview = null;
     setTimeout(() => {
       this.runImport(preview, overwrite);
@@ -142,7 +187,39 @@ export struct MeView {
     }
   }
 
-  /** 应用市场详情页需要 AGC 分配的应用 ID；为空时入口整行不渲染。 */
+  private currentDavDraft(): WebDavConfig {
+    return {
+      enabled: this.davUrl.trim().length > 0,
+      url: this.davUrl.trim(),
+      username: this.davUser.trim(),
+      password: this.davPass,
+      lastSyncAt: this.webdav.config.lastSyncAt,
+      lastStatus: this.webdav.config.lastStatus
+    };
+  }
+
+  private async testWebDav(): Promise<void> {
+    if (this.davTesting || this.webdav.syncing) {
+      return;
+    }
+    const cfg = this.currentDavDraft();
+    this.webdav.saveConfig(this.store, cfg);
+    this.davTesting = true;
+    const res = await this.webdav.testConnection(cfg);
+    this.davTesting = false;
+    ToastQueue.show(res.message);
+  }
+
+  private async syncWebDavNow(): Promise<void> {
+    if (this.davTesting || this.webdav.syncing) {
+      return;
+    }
+    const cfg = this.currentDavDraft();
+    this.webdav.saveConfig(this.store, cfg);
+    const res = await this.webdav.syncNow(this.store);
+    ToastQueue.show(res.message);
+  }
+
   private rate(): void {
     if (!AppConstants.APP_GALLERY_ID) {
       return;
@@ -157,17 +234,34 @@ export struct MeView {
   }
 
   private contact(): void {
+    try {
+      const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, AppConstants.SUPPORT_EMAIL);
+      pasteboard.getSystemPasteboard().setData(data).then(() => {
+        ToastQueue.show(`已复制邮箱：${AppConstants.SUPPORT_EMAIL}`);
+      }).catch(() => {
+        ToastQueue.show(`联系邮箱：${AppConstants.SUPPORT_EMAIL}`);
+      });
+    } catch (_e) {
+      ToastQueue.show(`联系邮箱：${AppConstants.SUPPORT_EMAIL}`);
+    }
     const req: Want = {
       action: 'ohos.want.action.sendToData',
       uri: `mailto:${AppConstants.SUPPORT_EMAIL}?subject=` + encodeURIComponent('时光一秒 反馈')
     };
     this.abilityContext().startAbility(req).catch(() => {
-      ToastQueue.show(`请联系 ${AppConstants.SUPPORT_EMAIL}`);
+      // 模拟器或未安装邮件客户端时已复制剪贴板兜底
     });
   }
 
+  /** 清晰区分当前项目本已记天数与全部项目本沙盒总占用。 */
   private storageLabel(): string {
-    return `${this.store.clips.length} 天 · ${Formats.bytes(this.store.storageBytes)}`;
+    const curDays = this.store.clips.length;
+    const allDays = this.store.totalRecordedDays();
+    const totalSize = Formats.bytes(this.store.storageBytes);
+    if (this.store.projects.length > 1) {
+      return `当前本 ${curDays} 天（共 ${allDays} 天）· 总占用 ${totalSize}`;
+    }
+    return `当前本 ${curDays} 天 · 总占用 ${totalSize}`;
   }
 
   @Builder
@@ -177,29 +271,28 @@ export struct MeView {
         Text(this.store.isPro ? '已解锁 Pro' : '解锁 Pro')
           .fontSize(Type.h3)
           .fontWeight(FontWeight.Bold)
-          .fontColor('#F7E6C4')
+          .fontColor(Colors.proCardTitle)
           .layoutWeight(1)
-        SymbolIcon({ symbol: $r('sys.symbol.wand_and_stars'), iconSize: 26, color: '#E8B54A' })
+        SymbolIcon({ symbol: $r('sys.symbol.wand_and_stars'), iconSize: 26, color: Colors.proCardIcon })
       }
       .width('100%')
       Text(this.store.isPro
-        ? '无限项目本 · 4K 无水印 · 全部时间戳 · 本机配乐'
-        : '无限项目本 · 4K 无水印 · 胶片时间戳 · 1.5s / 2s')
+        ? '无限项目本 · 4K 无水印 · 全部角标与配乐 · 1.5s–3s'
+        : '无限项目本 · 4K 无水印 · 胶片角标 · 1.5s / 2s / 3s')
         .fontSize(Type.caption)
         .lineHeight(18)
-        .fontColor('rgba(247,230,196,0.88)')
+        .fontColor(Colors.proCardSub)
         .width('100%')
       if (!this.store.isPro) {
         Row({ space: Space.s }) {
-          // 商店价未知时只说买断方式，不展示写死的价格
-          Text(this.priceKnown ? this.priceText : '一次买断')
+          Text(this.store.proPriceKnown ? this.store.proPrice : '一次买断')
             .fontSize(Type.title)
             .fontWeight(FontWeight.Bold)
-            .fontColor('#F7E6C4')
-          if (this.priceKnown) {
+            .fontColor(Colors.proCardTitle)
+          if (this.store.proPriceKnown) {
             Text('永久')
               .fontSize(Type.caption)
-              .fontColor('rgba(247,230,196,0.7)')
+              .fontColor(Colors.proCardSub)
           }
         }
         .width('100%')
@@ -209,8 +302,9 @@ export struct MeView {
     .width('100%')
     .padding(Space.l)
     .borderRadius(Radius.card)
-    .linearGradient({ angle: 135, colors: [['#3B2F23', 0], ['#5A4530', 1]] })
+    .linearGradient({ angle: 135, colors: [[Colors.proCardStart, 0], [Colors.proCardEnd, 1]] })
     .alignItems(HorizontalAlign.Start)
+    .margin({ bottom: Space.m })
     .onClick(() => {
       if (!this.store.isPro) {
         this.openPage('pages/ProPage');
@@ -225,15 +319,112 @@ export struct MeView {
       Text(title).fontSize(Type.h3).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink_primary'))
     }
     .width('100%')
-    .height(44)
-    .onClick((): void => { this.section = ''; })
+    .height(48)
+    .margin({ top: Space.xs })
+    .onClick((): void => { this.store.meSection = ''; })
     .accessibilityText('返回我的')
+  }
+
+  @Builder
+  webDavGroup() {
+    SectionTitle({ text: 'WebDAV 日记云同步（可选）' })
+    SettingsGroup() {
+      Column({ space: 10 }) {
+        Text('仅同步项目本与每日文字日记元数据（心情、标签、备注），视频切片保留在本地。')
+          .fontSize(12)
+          .lineHeight(18)
+          .fontColor($r('app.color.ink_secondary'))
+          .width('100%')
+
+        TextInput({ text: this.davUrl, placeholder: 'https://dav.jianguoyun.com/dav/moment/' })
+          .height(46)
+          .width('100%')
+          .fontSize(14)
+          .fontColor($r('app.color.ink_primary'))
+          .placeholderColor($r('app.color.ink_secondary'))
+          .caretColor($r('app.color.accent'))
+          .backgroundColor($r('app.color.bg_primary'))
+          .borderRadius(12)
+          .border({ width: 1, color: $r('app.color.field_border') })
+          .onChange((val: string) => {
+            this.davUrl = val;
+          })
+
+        TextInput({ text: this.davUser, placeholder: 'WebDAV 账号（选填）' })
+          .height(46)
+          .width('100%')
+          .fontSize(14)
+          .fontColor($r('app.color.ink_primary'))
+          .placeholderColor($r('app.color.ink_secondary'))
+          .caretColor($r('app.color.accent'))
+          .backgroundColor($r('app.color.bg_primary'))
+          .borderRadius(12)
+          .border({ width: 1, color: $r('app.color.field_border') })
+          .onChange((val: string) => {
+            this.davUser = val;
+          })
+
+        TextInput({ text: this.davPass, placeholder: '应用专用密码（选填）' })
+          .type(InputType.Password)
+          .height(46)
+          .width('100%')
+          .fontSize(14)
+          .fontColor($r('app.color.ink_primary'))
+          .placeholderColor($r('app.color.ink_secondary'))
+          .caretColor($r('app.color.accent'))
+          .backgroundColor($r('app.color.bg_primary'))
+          .borderRadius(12)
+          .border({ width: 1, color: $r('app.color.field_border') })
+          .onChange((val: string) => {
+            this.davPass = val;
+          })
+
+        Row({ space: 10 }) {
+          Button(this.davTesting ? '测试中…' : '测试连接')
+            .layoutWeight(1)
+            .height(44)
+            .fontSize(14)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.accent_text'))
+            .backgroundColor($r('app.color.accent_soft'))
+            .borderRadius(14)
+            .enabled(!this.davTesting && !this.webdav.syncing)
+            .onClick(() => {
+              this.testWebDav();
+            })
+
+          Button(this.webdav.syncing ? '同步中…' : '立即同步日记')
+            .layoutWeight(1)
+            .height(44)
+            .fontSize(14)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Color.White)
+            .backgroundColor($r('app.color.accent_solid'))
+            .borderRadius(14)
+            .enabled(!this.davTesting && !this.webdav.syncing)
+            .onClick(() => {
+              this.syncWebDavNow();
+            })
+        }
+        .width('100%')
+
+        if (this.webdav.config.lastStatus) {
+          Text(this.webdav.config.lastStatus)
+            .fontSize(12)
+            .lineHeight(18)
+            .fontColor($r('app.color.ink_secondary'))
+            .width('100%')
+        }
+      }
+      .width('100%')
+      .padding({ top: 14, bottom: 14 })
+    }
   }
 
   @Builder
   sectionView() {
     Column({ space: 4 }) {
-      if (this.section === 'appearance') {
+      if (this.store.meSection === 'appearance') {
         this.sectionHeader('外观')
         SectionTitle({ text: '偏好' })
         SettingsGroup() {
@@ -263,29 +454,30 @@ export struct MeView {
               } })
           }
         }
-      } else if (this.section === 'data') {
+      } else if (this.store.meSection === 'data') {
         this.sectionHeader('数据')
         SectionTitle({ text: '存储' })
         SettingsGroup() {
-          SettingsRow({ title: '切片占用', icon: $r('sys.symbol.film'), valueText: this.storageLabel() })
+          SettingsRow({ title: '本机存储', icon: $r('sys.symbol.film'), valueText: this.storageLabel() })
           SettingsRow({ title: '清理预览与临时文件', icon: $r('sys.symbol.trash'), valueText: Formats.bytes(ClipFiles.cacheBytes(this.store.requireContext())), showArrow: true, isLast: true, onRowClick: () => { this.showClearCache = true; } })
         }
-        SectionTitle({ text: '数据' })
+        SectionTitle({ text: '整本 ZIP 备份' })
         SettingsGroup() {
           SettingsRow({ title: '备份导出', icon: $r('sys.symbol.arrow_up_to_line'), showArrow: true, onRowClick: () => { this.exportBackup(); } })
           SettingsRow({ title: '从备份恢复', icon: $r('sys.symbol.arrow_down_to_line'), showArrow: true, isLast: true, onRowClick: () => { this.pickRestore(); } })
         }
+        this.webDavGroup()
       } else {
         this.sectionHeader('关于')
         SettingsGroup() {
           if (AppConstants.APP_GALLERY_ID) {
             SettingsRow({ title: '给个好评', icon: $r('sys.symbol.star'), showArrow: true, onRowClick: () => { this.rate(); } })
           }
-          SettingsRow({ title: '联系我们', icon: $r('sys.symbol.envelope'), showArrow: true, onRowClick: () => this.contact() })
+          SettingsRow({ title: '联系我们', icon: $r('sys.symbol.envelope'), valueText: AppConstants.SUPPORT_EMAIL, showArrow: true, onRowClick: () => this.contact() })
           SettingsRow({ title: '隐私政策', icon: $r('sys.symbol.lock_shield'), showArrow: true, onRowClick: () => this.openPage('pages/LegalDocPage', 'privacy') })
           SettingsRow({ title: '用户协议', icon: $r('sys.symbol.doc_plaintext'), showArrow: true, onRowClick: () => this.openPage('pages/LegalDocPage', 'agreement') })
           SettingsRow({ title: '许可声明', icon: $r('sys.symbol.doc_plaintext'), showArrow: true, onRowClick: () => this.openPage('pages/LegalDocPage', 'licenses') })
-          SettingsRow({ title: '版本', valueText: `v${AppConstants.APP_VERSION}`, isLast: true })
+          SettingsRow({ title: '版本', valueText: `v${this.appVersion}`, isLast: true })
         }
       }
       Blank().height(32)
@@ -297,22 +489,22 @@ export struct MeView {
     Stack() {
       Scroll() {
         Column({ space: 4 }) {
-          Text('我的')
-            .fontSize(Type.h1)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.ink_primary'))
-            .width('100%')
-            .padding({ top: Space.m, bottom: Space.l })
-          this.proCard()
+          if (this.store.meSection === '') {
+            Text('我的')
+              .fontSize(Type.h1)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.ink_primary'))
+              .width('100%')
+              .padding({ top: Space.m, bottom: Space.l })
+            this.proCard()
 
-          if (this.section === '') {
             SettingsGroup() {
               SettingsRow({ title: '外观', icon: $r('sys.symbol.paintpalette'), showArrow: true,
-                onRowClick: (): void => { this.section = 'appearance'; } })
+                onRowClick: (): void => { this.store.meSection = 'appearance'; } })
               SettingsRow({ title: '数据', icon: $r('sys.symbol.archivebox'), showArrow: true,
-                onRowClick: (): void => { this.section = 'data'; } })
+                onRowClick: (): void => { this.store.meSection = 'data'; } })
               SettingsRow({ title: '关于', icon: $r('sys.symbol.info_circle'), showArrow: true, isLast: true,
-                onRowClick: (): void => { this.section = 'about'; } })
+                onRowClick: (): void => { this.store.meSection = 'about'; } })
             }
             Blank().height(32)
           } else {
@@ -329,11 +521,25 @@ export struct MeView {
       .edgeEffect(EdgeEffect.Spring)
 
       ModalOverlay({
-        show: this.restorePreview !== null,
+        show: this.restorePreview !== null && !this.confirmOverwriteRestore,
         onClose: () => this.closeRestore()
       }) {
         this.restoreSheet()
       }
+
+      ConfirmDialog({
+        show: this.confirmOverwriteRestore,
+        title: '确认整本覆盖？',
+        message: '将先清空目标项目本在本机的全部视频切片与微日记，再用备份包内容替换，此操作无法撤销。',
+        confirmLabel: '确认覆盖',
+        danger: true,
+        onConfirm: () => {
+          this.applyRestore(true);
+        },
+        onCancel: () => {
+          this.confirmOverwriteRestore = false;
+        }
+      })
 
       ConfirmDialog({
         show: this.showClearCache,
@@ -377,8 +583,8 @@ export struct MeView {
     this.proGateSheet()
   }
 
-  /** 关掉恢复预览：解压出来的临时目录一并清掉。 */
   private closeRestore(): void {
+    this.confirmOverwriteRestore = false;
     BackupService.cleanup(this.restorePreview);
     this.restorePreview = null;
   }
@@ -409,7 +615,7 @@ export struct MeView {
             .width('100%')
         }
         Row({ space: 12 }) {
-          Button('合并')
+          Button('合并缺失日期')
             .layoutWeight(1)
             .height(46)
             .fontSize(15)
@@ -424,9 +630,9 @@ export struct MeView {
             .fontSize(15)
             .fontWeight(FontWeight.Medium)
             .fontColor(Color.White)
-            .backgroundColor($r('app.color.accent_strong'))
+            .backgroundColor($r('app.color.danger_solid'))
             .borderRadius(14)
-            .onClick(() => this.applyRestore(true))
+            .onClick(() => this.requestOverwriteRestore())
         }
         .width('100%')
         Text('合并只补上本机还没有的日期；覆盖会先清空这个项目本。')
@@ -444,7 +650,7 @@ export struct MeView {
     ProGateSheet({
       title: '无限项目本',
       highlight: '解锁后可直接导入为新的项目本',
-      priceText: this.priceKnown ? this.priceText : '',
+      priceText: this.store.proPriceKnown ? this.store.proPrice : '',
       onUnlock: () => {
         this.sheet = '';
         setTimeout(() => this.openPage('pages/ProPage'), 200);

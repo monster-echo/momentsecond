@@ -1,0 +1,46 @@
+{
+  "shortcuts": [
+    {
+      "shortcutId": "record",
+      "label": "$string:shortcut_record",
+      "wants": [
+        {
+          "bundleName": "tech.zhongbei.momentsecond",
+          "moduleName": "entry",
+          "abilityName": "EntryAbility",
+          "parameters": {
+            "action": "record"
+          }
+        }
+      ]
+    },
+    {
+      "shortcutId": "timeline",
+      "label": "$string:shortcut_timeline",
+      "wants": [
+        {
+          "bundleName": "tech.zhongbei.momentsecond",
+          "moduleName": "entry",
+          "abilityName": "EntryAbility",
+          "parameters": {
+            "action": "timeline"
+          }
+        }
+      ]
+    },
+    {
+      "shortcutId": "compile",
+      "label": "$string:shortcut_compile",
+      "wants": [
+        {
+          "bundleName": "tech.zhongbei.momentsecond",
+          "moduleName": "entry",
+          "abilityName": "EntryAbility",
+          "parameters": {
+            "action": "compile"
+          }
+        }
+      ]
+    }
+  ]
+}

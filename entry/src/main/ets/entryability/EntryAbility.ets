@@ -2,8 +2,9 @@ import { AbilityConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { display, window } from '@kit.ArkUI';
 import { font } from '@kit.ArkUI';
+import { IapService } from 'core-iap';
 import { ThemeChrome, ThemeManager, ThemeMode } from 'core-shell';
-import { AppConstants } from '../common/Constants';
+import { Colors } from '../common/Colors';
 import { AppStore } from '../services/AppStore';
 
 const DOMAIN = 0x0001;
@@ -15,7 +16,7 @@ export default class EntryAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     hilog.info(DOMAIN, 'MomentAbility', 'onCreate');
     const appContext = this.context.getApplicationContext();
-    ThemeManager.init(appContext, new ThemeChrome('#FBF4EC', '#33291F', '#1C1814', '#F5ECE1'));
+    ThemeManager.init(appContext, new ThemeChrome(Colors.lightBg, Colors.lightInk, Colors.darkBg, Colors.darkInk));
     // 越早定色，窗口创建时资源限定词越可能已经切好，避免先浅后深闪一下
     AppStore.getInstance().applyBootTheme(appContext);
     this.registerFonts();
@@ -40,15 +41,14 @@ export default class EntryAbility extends UIAbility {
     }
   }
 
-  /** 桌面卡片带着 action=record 进来：直接开始记录今天。 */
+  /** 桌面卡片或应用图标长按快捷方式唤起（支持 action / menuCode / shortcutId）：直达记录今天、浏览时间轴或合成短片。 */
   private intakeWant(want: Want): void {
     if (!want.parameters) {
       return;
     }
-    const action = want.parameters['action'];
-    if (typeof action === 'string' && action === 'record') {
-      // 数据还没加载完时先记账，Store.ready 之后首页会处理
-      AppStore.getInstance().requestQuickRecord();
+    const raw = want.parameters['action'] ?? want.parameters['menuCode'] ?? want.parameters['shortcutId'];
+    if (typeof raw === 'string' && raw.length > 0) {
+      AppStore.getInstance().handleLaunchAction(raw);
     }
   }
 
@@ -72,7 +72,13 @@ export default class EntryAbility extends UIAbility {
       }
     });
 
-    AppStore.getInstance().init(this.context).catch((e: Error) => {
+    AppStore.getInstance().init(this.context).then(() => {
+      const store = AppStore.getInstance();
+      if (!store.isPro && IapService.isSupported()) {
+        store.queryProPrice(this.context).catch(() => {
+        });
+      }
+    }).catch((e: Error) => {
       hilog.error(DOMAIN, 'MomentAbility', 'store init failed: %{public}s', e.message);
     });
 

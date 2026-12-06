@@ -2,8 +2,7 @@ import { SheetHeader } from 'core-shell';
 
 /**
  * Pro 拦截面板：用户点到 Pro 功能时才弹。
- * 外观交给系统半模态（标题、关闭按钮、背景、圆角都由 bindSheet 提供），
- * 这里只放一句原因 + 主按钮，不再自带标题栏、角标和图标底板。
+ * 外观交给系统半模态，这里只放一句原因 + 主按钮。
  */
 @ComponentV2
 export struct ProGateSheet {
@@ -18,7 +17,7 @@ export struct ProGateSheet {
       Row() {
         SymbolGlyph($r('sys.symbol.lock_fill'))
           .fontSize(26)
-          .fontColor([$r('app.color.accent_strong')])
+          .fontColor([$r('app.color.accent_text')])
       }
       .width('100%')
       .justifyContent(FlexAlign.Center)
@@ -37,7 +36,7 @@ export struct ProGateSheet {
         .fontSize(16)
         .fontWeight(FontWeight.Medium)
         .fontColor(Color.White)
-        .backgroundColor($r('app.color.accent_strong'))
+        .backgroundColor($r('app.color.accent_solid'))
         .margin({ top: 24 })
         .onClick(() => this.onUnlock())
 

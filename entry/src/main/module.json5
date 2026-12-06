@@ -14,7 +14,7 @@
     "pages": "$profile:main_pages",
     "requestPermissions": [
       {
-        // 仅用于华为应用内支付（Pro 买断）与恢复购买；记录、合成、备份全程离线可用
+        // 仅用于华为应用内支付（Pro 买断 / 恢复购买）与用户主动配置的 WebDAV 日记元数据同步；记录、合成、ZIP 备份全程离线可用
         "name": "ohos.permission.INTERNET"
       },
       {
@@ -54,6 +54,12 @@
               "ohos.want.action.home"
             ]
           }
+        ],
+        "metadata": [
+          {
+            "name": "ohos.ability.shortcuts",
+            "resource": "$profile:shortcuts_config"
+          }
         ]
       }
     ],
@@ -69,6 +75,19 @@
           {
             "name": "ohos.extension.form",
             "resource": "$profile:form_config"
+          }
+        ]
+      },
+      {
+        "name": "EntryBackupAbility",
+        "srcEntry": "./ets/entrybackupability/EntryBackupAbility.ets",
+        "description": "$string:backup_extension_desc",
+        "type": "backup",
+        "exported": false,
+        "metadata": [
+          {
+            "name": "ohos.extension.backup",
+            "resource": "$profile:backup_config"
           }
         ]
       }

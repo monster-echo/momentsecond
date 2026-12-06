@@ -22,7 +22,10 @@ export interface BackupManifest {
 export interface BackupClipRow {
   date: string;
   sourceType: ClipSource;
+  durationMs?: number;
   caption: string;
+  mood?: string;
+  tag?: string;
   mute: boolean;
   createdAt: number;
   updatedAt: number;
@@ -66,7 +69,10 @@ export class BackupService {
       const row: BackupClipRow = {
         date: clip.date,
         sourceType: clip.sourceType,
+        durationMs: clip.durationMs,
         caption: clip.caption,
+        mood: clip.mood,
+        tag: clip.tag,
         mute: clip.mute,
         createdAt: clip.createdAt,
         updatedAt: clip.updatedAt
@@ -75,7 +81,7 @@ export class BackupService {
     }
     const manifest: BackupManifest = {
       format: 'moment-second-backup',
-      version: 1,
+      version: 2,
       exportedAt: Date.now(),
       project: project,
       clips: rows
@@ -185,7 +191,10 @@ export class BackupService {
         projectId: target.id,
         date: row.date,
         sourceType: row.sourceType,
-        caption: row.caption,
+        durationMs: typeof row.durationMs === 'number' && row.durationMs > 0 ? row.durationMs : 0,
+        caption: row.caption ?? '',
+        mood: typeof row.mood === 'string' ? row.mood : '',
+        tag: typeof row.tag === 'string' ? row.tag : '',
         mute: row.mute,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt

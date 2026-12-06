@@ -38,3 +38,9 @@ BuildProfile.ets
 
 # 配乐输入（采购素材放这里，不进包）
 assets/bgm-in/
+
+# 单测 / 对比度审计 / C++ 索引临时产物
+audit/
+.test-out/
+.clangd
+.clang-tidy

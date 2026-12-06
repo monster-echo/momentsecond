@@ -17,7 +17,9 @@ APP_MEDIA = os.path.join(ROOT, "AppScope", "resources", "base", "media")
 ENTRY_MEDIA = os.path.join(ROOT, "entry", "src", "main", "resources", "base", "media")
 SOURCE = os.path.join(ROOT, "design", "app-icon-appgallery.png")
 SIZE = 1024
+FG_SAFE = 900
 RADIUS_RATIO = 13 / 44
+LAYERED_JSON = '{\n  "layered-image": {\n    "background": "$media:background",\n    "foreground": "$media:foreground"\n  }\n}\n'
 
 
 def rounded(im: Image.Image, size: int) -> Image.Image:
@@ -34,13 +36,18 @@ def main() -> None:
     icon = src.resize((SIZE, SIZE), Image.LANCZOS)
     icon = icon.filter(ImageFilter.UnsharpMask(radius=2, percent=70, threshold=2))
     background = Image.new("RGB", (SIZE, SIZE), src.getpixel((0, 0)))
-    foreground = icon.convert("RGBA")
+    foreground = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+    safe = icon.resize((FG_SAFE, FG_SAFE), Image.LANCZOS).convert("RGBA")
+    foreground.alpha_composite(safe, ((SIZE - FG_SAFE) // 2, (SIZE - FG_SAFE) // 2))
 
     os.makedirs(APP_MEDIA, exist_ok=True)
     os.makedirs(ENTRY_MEDIA, exist_ok=True)
     for name, im in (("foreground.png", foreground), ("background.png", background)):
         im.save(os.path.join(APP_MEDIA, name))
         im.save(os.path.join(ENTRY_MEDIA, name))
+    for d in (APP_MEDIA, ENTRY_MEDIA):
+        with open(os.path.join(d, "layered_image.json"), "w", encoding="utf-8") as f:
+            f.write(LAYERED_JSON)
 
     composed = background.convert("RGBA")
     composed.alpha_composite(foreground)

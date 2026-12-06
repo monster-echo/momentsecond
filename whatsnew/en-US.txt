@@ -1,5 +1,6 @@
-Moment Second 1.0.2
+Moment Second 1.1.0
 
-· Launcher icon now matches the store listing
-· Removed the duplicate first-launch privacy dialog
-· Fixed Pro purchase and restore
+· Smart Batch Backfill: multi-select up to 31 photos/videos via system picker with auto date parsing & smart empty-day fill
+· On This Day & Memory Roam: revisit clips from past years/months on the same day, or roam random memories
+· Studio: chronological/reverse order, 1.0s monthly chapter cards, 1.5s intro, subtitle toggle & 4 original BGMs
+· Micro-journal (moods, tags, notes), Timeline view, Markdown export, desktop shortcuts & system backup

@@ -1,5 +1,11 @@
 import { DailyClip } from './Types';
 import { Formats } from './Formats';
+import {
+  elapsedDaysInMonthCount,
+  recordedInMonthCount,
+  recordedThisYearCount,
+  streakCountOf
+} from '../model/JournalLogic';
 
 /** 日历网格里的一个格子。不在当月的日期只用来占位对齐。 */
 export interface DayCell {
@@ -13,20 +19,7 @@ export interface DayCell {
 
 /** 到今天为止连续记录的天数：今天还没记时，从昨天往前数。 */
 export function streakCount(clips: DailyClip[], todayKey: string): number {
-  const recorded = new Set<string>(clips.map((c: DailyClip) => c.date));
-  let cursor = Formats.parseKey(todayKey);
-  if (!recorded.has(todayKey)) {
-    cursor = Formats.addDays(cursor, -1);
-    if (!recorded.has(Formats.dateKey(cursor))) {
-      return 0;
-    }
-  }
-  let streak = 0;
-  while (recorded.has(Formats.dateKey(cursor))) {
-    streak += 1;
-    cursor = Formats.addDays(cursor, -1);
-  }
-  return streak;
+  return streakCountOf(clips.map((c: DailyClip): string => c.date), todayKey);
 }
 
 /**
@@ -61,21 +54,14 @@ export function buildMonthCells(monthKey: string, clips: DailyClip[], todayKey: 
 
 /** 本月已记 x / y 天里的 y：当前月算到今天为止，其它月是整月天数。 */
 export function elapsedDaysInMonth(monthKey: string, todayKey: string): number {
-  const first = Formats.monthStart(Formats.parseKey(monthKey));
-  const total = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
-  if (todayKey.startsWith(first.getFullYear().toString() + '-' + (first.getMonth() + 1).toString().padStart(2, '0'))) {
-    return Number(todayKey.substring(8, 10));
-  }
-  return monthKey > todayKey ? 0 : total;
+  return elapsedDaysInMonthCount(monthKey, todayKey);
 }
 
 export function recordedInMonth(clips: DailyClip[], monthKey: string): number {
-  const first = Formats.monthStart(Formats.parseKey(monthKey));
-  const prefix = `${first.getFullYear()}-${(first.getMonth() + 1).toString().padStart(2, '0')}-`;
-  return clips.filter((c: DailyClip) => c.date.startsWith(prefix)).length;
+  return recordedInMonthCount(clips.map((c: DailyClip): string => c.date), monthKey);
 }
 
-/** 年度「本年已记」数：从 1 月 1 日到今天。 */
+/** 年度「本年已记」数：严格按当年（YYYY-）统计从 1 月 1 日到今天的天数。 */
 export function recordedThisYear(clips: DailyClip[], todayKey: string): number {
-  return clips.filter((c: DailyClip) => c.date <= todayKey).length;
+  return recordedThisYearCount(clips.map((c: DailyClip): string => c.date), todayKey);
 }

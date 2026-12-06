@@ -13,7 +13,7 @@ interface TabSpec {
 }
 
 /**
- * 应用根页面：三个 Tab（日历 / 合成 / 我的）。
+ * 应用根页面：四个 Tab（日历 / 项目 / 合成 / 我的）。
  * 页签内容用 Tabs 承载（切换时保留各页状态），页签栏自绘：Tabs 自带的 tabBar 不跟随 V2 状态刷新。
  * 手机与竖屏平板用底部页签；平板横屏和 2in1 把页签栏移到左侧。
  */
@@ -23,12 +23,22 @@ struct Index {
   @Local store: AppStore = AppStore.getInstance();
   private controller: TabsController = new TabsController();
 
+  aboutToAppear(): void {
+    if (this.store.tab !== 0) {
+      this.controller.changeIndex(this.store.tab);
+    }
+  }
+
   @Monitor('store.tab')
   onTabChanged(): void {
     this.controller.changeIndex(this.store.tab);
   }
 
   onBackPress(): boolean {
+    if (this.store.tab === 3 && this.store.meSection !== '') {
+      this.store.meSection = '';
+      return true;
+    }
     if (this.store.tab !== 0) {
       this.store.setTab(0);
       return true;

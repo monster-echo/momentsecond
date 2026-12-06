@@ -3,12 +3,14 @@ import { fileIo as fs } from '@kit.CoreFileKit';
 import { media } from '@kit.MediaKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { Control, Radius, Space, SymbolIcon, ThemeManager, ToastHost, ToastQueue, Type } from 'core-shell';
+import { Colors } from '../common/Colors';
 import { AppConstants } from '../common/Constants';
-import { AppError } from '../common/AppError';
 import { Formats } from '../common/Formats';
 import { FitMode, FrameSize, IngestRequest, TrimPageParams } from '../common/Types';
+import { JOURNAL_MOODS, JOURNAL_TAGS, resolveClipDurationMs } from '../model/JournalLogic';
 import { AppStore } from '../services/AppStore';
 import { EngineJobs, MediaEngine, PhotoMotion, RenderClipRequest } from '../services/MediaEngine';
+import { PhotoDecoder } from '../services/PhotoDecoder';
 import { ClipFiles } from '../services/ClipFiles';
 import { BusyOverlay } from '../components/BusyOverlay';
 import { ClipPlayer } from '../components/ClipPlayer';
@@ -16,10 +18,24 @@ import { ProGateSheet } from '../components/ProGateSheet';
 
 const TAG = 'MomentTrim';
 
+interface MotionChoice {
+  key: PhotoMotion;
+  label: string;
+}
+
+const MOTION_CHOICES: MotionChoice[] = [
+  { key: 'zoomIn', label: '缓慢推进' },
+  { key: 'zoomOut', label: '缓慢拉远' },
+  { key: 'panLeft', label: '向左摇移' },
+  { key: 'panRight', label: '向右摇移' },
+  { key: 'still', label: '静止' }
+];
+
 /**
- * 1 秒片段截取器（沉浸深色页）。
- * 视频：预览窗循环播放选中的片段、胶片条与滑杆定起点；照片：选动效。
- * 预览直接走引擎归一化（低分辨率），所见即入库所得。
+ * 片段截取与微日记页（沉浸深色页）。
+ * 视频：胶片条与滑杆定起点，支持 0.5s–3.0s、铺满裁切 / 模糊留白、原声开关；
+ * 照片：支持 5 种运镜动效、铺满裁切 / 模糊留白、0.5s–3.0s，实时渲染低分辨率动态预览；
+ * 同时支持记录当日心情、标签与 80 字微日记。
  */
 @Entry
 @ComponentV2
@@ -33,6 +49,8 @@ struct TrimPage {
   @Local mute: boolean = false;
   @Local motion: PhotoMotion = 'zoomIn';
   @Local caption: string = '';
+  @Local mood: string = '';
+  @Local tag: string = '';
   @Local frames: string[] = [];
   @Local previewPath: string = '';
   @Local previewing: boolean = false;
@@ -49,22 +67,29 @@ struct TrimPage {
     }
     ThemeManager.setImmersive(true);
     const project = this.store.currentProject();
-    this.clipMs = project ? project.clipDurationMs : AppConstants.FREE_MAX_CLIP_MS;
-    // 替换当天的切片时带上原来那句备注：备注属于「这一天」，不该因为换素材被清掉
+    const defaultMs = project ? project.clipDurationMs : AppConstants.FREE_MAX_CLIP_MS;
     const existing = this.store.clipOn(this.params.date);
     if (existing) {
+      const candidate = resolveClipDurationMs(existing.durationMs, defaultMs);
+      this.clipMs = (!this.store.isPro && candidate > AppConstants.FREE_MAX_CLIP_MS)
+        ? AppConstants.FREE_MAX_CLIP_MS
+        : candidate;
       this.caption = existing.caption;
+      this.mood = existing.mood;
+      this.tag = existing.tag;
       this.mute = existing.mute;
+    } else {
+      this.clipMs = defaultMs;
     }
     if (this.isVideo()) {
       this.loadVideo();
     } else {
       this.loading = false;
+      this.schedulePreview();
     }
   }
 
   aboutToDisappear(): void {
-    // 取消还在排队的预览；正在跑的预览让它自己跑完并把临时文件清掉
     if (this.previewTimer >= 0) {
       clearTimeout(this.previewTimer);
       this.previewTimer = -1;
@@ -86,9 +111,7 @@ struct TrimPage {
   }
 
   private title(): string {
-    return this.isVideo()
-      ? `截取 ${Formats.durationLabel(this.clipMs)} · ${Formats.dayTitle(Formats.parseKey(this.params.date))}`
-      : `这一秒 · ${Formats.dayTitle(Formats.parseKey(this.params.date))}`;
+    return `${this.isVideo() ? '截取' : '生成'} ${Formats.durationLabel(this.clipMs)} · ${Formats.dayTitle(Formats.parseKey(this.params.date))}`;
   }
 
   private maxStart(): number {
@@ -132,7 +155,7 @@ struct TrimPage {
         let packer: image.ImagePacker | null = null;
         try {
           generator.fdSrc = { fd: fd, offset: 0, length: size };
-              const params: media.PixelMapParams = { width: targetWidth, height: targetHeight };
+          const params: media.PixelMapParams = { width: targetWidth, height: targetHeight };
           pixelMap = await generator.fetchFrameByTime(at, media.AVImageQueryOptions.AV_IMAGE_QUERY_CLOSEST, params);
           packer = image.createImagePacker();
           const option: image.PackingOption = { format: 'image/jpeg', quality: 70 };
@@ -175,20 +198,17 @@ struct TrimPage {
     this.previewTimer = setTimeout(() => {
       this.previewTimer = -1;
       this.renderPreview();
-    }, 320);
+    }, 280);
   }
 
   private async renderPreview(): Promise<void> {
-    if (!this.isVideo() || this.loading) {
+    if (this.loading || !this.params.sourceUri) {
       return;
     }
     const project = this.store.currentProject();
-    if (!project) {
-      return;
-    }
+    const aspect = project ? project.aspectRatio : '9:16';
     const context = this.store.requireContext();
-    const size = Formats.frameSize(project.aspectRatio, '1080p');
-    // 预览用一半分辨率：快，也足以看清构图与起止帧
+    const size = Formats.frameSize(aspect, '1080p');
     const previewSize: FrameSize = {
       width: Math.max(2, Math.round(size.width / 2 / 2) * 2),
       height: Math.max(2, Math.round(size.height / 2 / 2) * 2)
@@ -198,21 +218,40 @@ struct TrimPage {
     this.jobId = jobId;
     this.previewing = true;
     try {
-      const request: RenderClipRequest = {
-        outPath: outPath,
-        width: previewSize.width,
-        height: previewSize.height,
-        fps: AppConstants.FPS,
-        durationMs: this.clipMs,
-        video: this.params.sourceUri,
-        startMs: this.startMs,
-        fit: this.fit,
-        mute: this.mute
-      };
+      let request: RenderClipRequest;
+      if (this.isVideo()) {
+        request = {
+          outPath: outPath,
+          width: previewSize.width,
+          height: previewSize.height,
+          fps: AppConstants.FPS,
+          durationMs: this.clipMs,
+          video: this.params.sourceUri,
+          startMs: this.startMs,
+          fit: this.fit,
+          mute: this.mute
+        };
+      } else {
+        const photo = await PhotoDecoder.decode(
+          this.params.sourceUri,
+          { width: previewSize.width, height: previewSize.height, longSideLimit: 1280 },
+          this.motion
+        );
+        request = {
+          outPath: outPath,
+          width: previewSize.width,
+          height: previewSize.height,
+          fps: AppConstants.FPS,
+          durationMs: this.clipMs,
+          photo: photo,
+          fit: this.fit
+        };
+      }
       await MediaEngine.renderClip(jobId, request);
       if (this.jobId !== jobId) {
-        // 期间用户又动了滑杆：这一版已经过时
-        fs.unlinkSync(outPath);
+        if (fs.accessSync(outPath)) {
+          fs.unlinkSync(outPath);
+        }
         return;
       }
       const previous = this.previewPath;
@@ -238,7 +277,11 @@ struct TrimPage {
       return;
     }
     this.clipMs = ms;
-    this.setStart(this.startMs);
+    if (this.isVideo()) {
+      this.setStart(this.startMs);
+    } else {
+      this.schedulePreview();
+    }
   }
 
   private stripWidth(): number {
@@ -254,13 +297,12 @@ struct TrimPage {
     return Math.max(36, natural);
   }
 
-  /** 预览窗尺寸：按画幅比例，占住面板之外的剩余高度。 */
   private previewHeight(): number {
     const project = this.store.currentProject();
     const fallback: FrameSize = { width: 1080, height: 1920 };
     const size = project ? Formats.frameSize(project.aspectRatio, '1080p') : fallback;
     const maxWidth = this.store.windowWidthVp - 52;
-    const maxHeight = Math.max(240, this.store.windowHeightVp - 560);
+    const maxHeight = Math.max(190, Math.min(340, this.store.windowHeightVp * 0.36));
     let height = maxHeight;
     let width = height * size.width / size.height;
     if (width > maxWidth) {
@@ -285,10 +327,13 @@ struct TrimPage {
       date: this.params.date,
       sourceUri: this.params.sourceUri,
       sourceType: this.params.sourceType,
+      durationMs: this.clipMs,
       startMs: this.startMs,
       fit: this.fit,
       mute: this.mute,
       caption: this.caption,
+      mood: this.mood,
+      tag: this.tag,
       motion: this.motion
     };
     try {
@@ -297,7 +342,7 @@ struct TrimPage {
       } else {
         await this.store.ingestPhoto(request);
       }
-      ToastQueue.show(`已归档 ${Formats.dayTitle(Formats.parseKey(this.params.date))} 的 1 秒切片`);
+      ToastQueue.show(`已归档 ${Formats.dayTitle(Formats.parseKey(this.params.date))}（${Formats.durationLabel(this.clipMs)}）`);
       this.getUIContext().getRouter().back();
     } catch (e) {
       ToastQueue.show(this.store.describeError(e));
@@ -313,7 +358,7 @@ struct TrimPage {
         .fontColor(selected ? $r('app.color.media_ink') : $r('app.color.media_ink_dim'))
       if (pro) {
         Text('PRO')
-          .fontSize(12)
+          .fontSize(11)
           .fontWeight(FontWeight.Bold)
           .fontColor(Color.White)
           .padding({ left: 5, right: 5, top: 1, bottom: 1 })
@@ -321,28 +366,38 @@ struct TrimPage {
           .backgroundColor($r('app.color.pro_gold'))
       }
     }
-    .height(34)
+    .height(36)
     .padding({ left: 12, right: 12 })
-    .borderRadius(17)
-    .backgroundColor(selected ? '#3DFFFFFF' : $r('app.color.media_field'))
-    .border({ width: 1, color: selected ? '#66FFFFFF' : $r('app.color.media_line') })
+    .borderRadius(18)
+    .backgroundColor(selected ? Colors.trimChipSelectedBg : $r('app.color.media_field'))
+    .border({ width: 1, color: selected ? Colors.trimChipSelectedBorder : $r('app.color.media_line') })
     .accessibilityText(label)
     .onClick(action)
   }
 
   @Builder
-  sectionLabel(text: string, right: string) {
-    Row() {
-      Text(text)
-        .fontSize(13)
-        .fontColor($r('app.color.media_ink_dim'))
-      Blank()
-      Text(right)
-        .fontSize(13)
-        .fontColor($r('app.color.media_ink'))
-        .fontFeature('"tnum" on')
+  photoStaticPreview() {
+    Stack({ alignContent: Alignment.Center }) {
+      if (this.fit === 'blur') {
+        Image(this.params.sourceUri)
+          .width('100%')
+          .height('100%')
+          .objectFit(ImageFit.Cover)
+          .blur(26)
+          .opacity(0.85)
+        Image(this.params.sourceUri)
+          .width('100%')
+          .height('100%')
+          .objectFit(ImageFit.Contain)
+      } else {
+        Image(this.params.sourceUri)
+          .width('100%')
+          .height('100%')
+          .objectFit(ImageFit.Cover)
+      }
     }
     .width('100%')
+    .height('100%')
   }
 
   build() {
@@ -353,9 +408,9 @@ struct TrimPage {
           Button({ type: ButtonType.Circle }) {
             SymbolIcon({ symbol: $r('sys.symbol.xmark'), iconSize: 20, color: $r('app.color.media_ink') })
           }
-          .width(40)
-          .height(40)
-          .backgroundColor('#26FFFFFF')
+          .width(44)
+          .height(44)
+          .backgroundColor(Colors.trimCloseBg)
           .accessibilityText('关闭')
           .onClick(() => this.getUIContext().getRouter().back())
           Blank()
@@ -364,27 +419,25 @@ struct TrimPage {
             .fontWeight(FontWeight.Bold)
             .fontColor($r('app.color.media_ink'))
           Blank()
-          Column().width(40)
+          Column().width(44)
         }
         .width('100%')
         .padding({ left: 16, right: 16, top: 8, bottom: 4 })
 
-        // 预览窗：容器吃掉剩余高度，画面按画幅居中
+        // 预览窗
         Column() {
           Stack({ alignContent: Alignment.Center }) {
-          if (this.isVideo()) {
             if (this.previewPath && !this.previewing) {
               ClipPlayer({ srcPath: this.previewPath })
-            } else {
-              // 还在出预览：先用胶片条的第一帧占位
+            } else if (this.isVideo()) {
               Stack({ alignContent: Alignment.Center }) {
                 Column().width('100%').height('100%').backgroundColor($r('app.color.media_field'))
                 if (this.frames.length > 0) {
                   Image(this.frames[0])
                     .width('100%')
                     .height('100%')
-                    .objectFit(ImageFit.Cover)
-                    .opacity(0.5)
+                    .objectFit(this.fit === 'blur' ? ImageFit.Contain : ImageFit.Cover)
+                    .opacity(0.55)
                 }
                 Progress({ value: 24, total: 100, type: ProgressType.Ring })
                   .width(36)
@@ -394,173 +447,211 @@ struct TrimPage {
               }
               .width('100%')
               .height('100%')
+            } else {
+              this.photoStaticPreview()
             }
-          } else {
-            Image(this.params.sourceUri)
-              .width('100%')
-              .height('100%')
-              .objectFit(ImageFit.Cover)
           }
-        }
-        .width(this.previewWidth())
-        .height(this.previewHeight())
-        .borderRadius(Radius.sheet)
-        .clip(true)
-        .backgroundColor($r('app.color.media_bg'))
+          .width(this.previewWidth())
+          .height(this.previewHeight())
+          .borderRadius(Radius.sheet)
+          .clip(true)
+          .backgroundColor($r('app.color.media_bg'))
         }
         .width('100%')
-        .layoutWeight(1)
         .justifyContent(FlexAlign.Center)
-        .padding({ top: Space.xs, bottom: Space.m })
+        .padding({ top: Space.xs, bottom: Space.s })
 
-        // 控制面板
-        Column({ space: 10 }) {
-          if (this.isVideo()) {
-            Stack({ alignContent: Alignment.Start }) {
-              Row({ space: 2 }) {
-                ForEach(this.frames, (frame: string, index: number) => {
-                  Image(frame)
-                    .layoutWeight(1)
-                    .height('100%')
-                    .objectFit(ImageFit.Cover)
-                    .borderRadius(6)
-                }, (frame: string, index: number) => `${index}_${frame}`)
+        // 控制与微日记面板（可纵向滚动，适配小屏与横屏）
+        Scroll() {
+          Column({ space: 10 }) {
+            if (this.isVideo()) {
+              Stack({ alignContent: Alignment.Start }) {
+                Row({ space: 2 }) {
+                  ForEach(this.frames, (frame: string, index: number) => {
+                    Image(frame)
+                      .layoutWeight(1)
+                      .height('100%')
+                      .objectFit(ImageFit.Cover)
+                      .borderRadius(6)
+                  }, (frame: string, index: number) => `${index}_${frame}`)
+                }
+                .width(this.stripWidth())
+                .height(48)
+                .borderRadius(12)
+                .clip(true)
+                Column()
+                  .width(this.windowWidth())
+                  .height(48)
+                  .borderRadius(10)
+                  .border({ width: 2.5, color: Colors.trimWindowStroke })
+                  .backgroundColor(Colors.trimWindowFill)
+                  .position({ x: this.windowLeft(), y: 0 })
               }
               .width(this.stripWidth())
-              .height(52)
+              .height(48)
               .borderRadius(12)
+              .backgroundColor($r('app.color.media_line'))
               .clip(true)
-              Column()
-                .width(this.windowWidth())
-                .height(52)
-                .borderRadius(10)
-                .border({ width: 2.5, color: '#FF8A5B' })
-                .backgroundColor('#26FF8A5B')
-                .position({ x: this.windowLeft(), y: 0 })
-            }
-            .width(this.stripWidth())
-            .height(52)
-            .borderRadius(12)
-            .backgroundColor($r('app.color.media_line'))
-            .clip(true)
-            .gesture(
-              PanGesture({ direction: PanDirection.Horizontal, distance: 2 })
-                .onActionStart(() => {
-                  this.stripBase = this.startMs;
-                })
-                .onActionUpdate((event: GestureEvent) => {
-                  this.setStart(this.stripBase + event.offsetX / this.stripWidth() * this.sourceDurationMs);
-                })
-            )
+              .gesture(
+                PanGesture({ direction: PanDirection.Horizontal, distance: 2 })
+                  .onActionStart(() => {
+                    this.stripBase = this.startMs;
+                  })
+                  .onActionUpdate((event: GestureEvent) => {
+                    this.setStart(this.stripBase + event.offsetX / this.stripWidth() * this.sourceDurationMs);
+                  })
+              )
 
-            Row({ space: 10 }) {
-              Text(Formats.clock(this.startMs))
-                .fontSize(12)
-                .fontColor($r('app.color.media_ink_dim'))
-                .fontFeature('"tnum" on')
-              Slider({ value: this.startMs, min: 0, max: Math.max(10, this.maxStart()), step: 10,
-                style: SliderStyle.OutSet })
-                .layoutWeight(1)
-                .selectedColor('#FF8A5B')
-                .trackThickness(3)
-                .onChange((value: number) => this.setStart(value))
-              Text(Formats.clock(this.startMs + this.clipMs))
-                .fontSize(12)
-                .fontColor($r('app.color.media_ink'))
-                .fontFeature('"tnum" on')
+              Row({ space: 10 }) {
+                Text(Formats.clock(this.startMs))
+                  .fontSize(12)
+                  .fontColor($r('app.color.media_ink_dim'))
+                  .fontFeature('"tnum" on')
+                Slider({ value: this.startMs, min: 0, max: Math.max(10, this.maxStart()), step: 10,
+                  style: SliderStyle.OutSet })
+                  .layoutWeight(1)
+                  .selectedColor(Colors.trimWindowStroke)
+                  .trackThickness(3)
+                  .onChange((value: number) => this.setStart(value))
+                Text(Formats.clock(this.startMs + this.clipMs))
+                  .fontSize(12)
+                  .fontColor($r('app.color.media_ink'))
+                  .fontFeature('"tnum" on')
+              }
+              .width('100%')
             }
+
+            // 单段时长（视频与照片统一支持 0.5s / 1.0s / 1.5s / 2.0s / 3.0s）
+            Scroll() {
+              Row({ space: 8 }) {
+                ForEach(AppConstants.ALL_CLIP_DURATIONS, (ms: number) => {
+                  this.darkChip(
+                    Formats.durationLabel(ms),
+                    this.clipMs === ms,
+                    !this.store.isPro && ms > AppConstants.FREE_MAX_CLIP_MS,
+                    () => this.setClipDuration(ms)
+                  )
+                }, (ms: number) => `${ms}`)
+              }
+            }
+            .scrollable(ScrollDirection.Horizontal)
+            .scrollBar(BarState.Off)
             .width('100%')
 
-            Flex({ wrap: FlexWrap.Wrap }) {
-              ForEach([1000, 1500, 2000], (ms: number) => {
-                Row() {
-                  this.darkChip(Formats.durationLabel(ms), this.clipMs === ms,
-                    !this.store.isPro && ms > AppConstants.FREE_MAX_CLIP_MS, () => this.setClipDuration(ms))
+            // 画幅适配与原声 / 照片运镜
+            if (this.isVideo()) {
+              Scroll() {
+                Row({ space: 8 }) {
+                  this.darkChip('铺满裁切', this.fit === 'cover', false, () => {
+                    this.fit = 'cover';
+                    this.schedulePreview();
+                  })
+                  this.darkChip('模糊留白', this.fit === 'blur', false, () => {
+                    this.fit = 'blur';
+                    this.schedulePreview();
+                  })
+                  this.darkChip('保留原声', !this.mute, false, () => {
+                    this.mute = false;
+                    this.schedulePreview();
+                  })
+                  this.darkChip('静音', this.mute, false, () => {
+                    this.mute = true;
+                    this.schedulePreview();
+                  })
                 }
-                .margin({ right: 8, bottom: 8 })
-              }, (ms: number) => `${ms}`)
+              }
+              .scrollable(ScrollDirection.Horizontal)
+              .scrollBar(BarState.Off)
+              .width('100%')
+            } else {
+              Scroll() {
+                Row({ space: 8 }) {
+                  this.darkChip('铺满裁切', this.fit === 'cover', false, () => {
+                    this.fit = 'cover';
+                    this.schedulePreview();
+                  })
+                  this.darkChip('模糊留白', this.fit === 'blur', false, () => {
+                    this.fit = 'blur';
+                    this.schedulePreview();
+                  })
+                  ForEach(MOTION_CHOICES, (item: MotionChoice) => {
+                    this.darkChip(item.label, this.motion === item.key, false, () => {
+                      this.motion = item.key;
+                      this.schedulePreview();
+                    })
+                  }, (item: MotionChoice) => item.key)
+                }
+              }
+              .scrollable(ScrollDirection.Horizontal)
+              .scrollBar(BarState.Off)
+              .width('100%')
             }
+
+            // 心情选择
+            Scroll() {
+              Row({ space: 8 }) {
+                ForEach(JOURNAL_MOODS, (m: string) => {
+                  this.darkChip(m, this.mood === m, false, () => {
+                    this.mood = this.mood === m ? '' : m;
+                  })
+                }, (m: string) => `mood_${m}`)
+              }
+            }
+            .scrollable(ScrollDirection.Horizontal)
+            .scrollBar(BarState.Off)
             .width('100%')
 
-            Flex({ wrap: FlexWrap.Wrap }) {
-              Row() {
-                this.darkChip('保留原声', !this.mute, false, () => {
-                  this.mute = false;
-                  this.schedulePreview();
-                })
+            // 标签选择
+            Scroll() {
+              Row({ space: 8 }) {
+                ForEach(JOURNAL_TAGS, (t: string) => {
+                  this.darkChip(`#${t}`, this.tag === t, false, () => {
+                    this.tag = this.tag === t ? '' : t;
+                  })
+                }, (t: string) => `tag_${t}`)
               }
-              .margin({ right: 8, bottom: 8 })
-              Row() {
-                this.darkChip('静音', this.mute, false, () => {
-                  this.mute = true;
-                  this.schedulePreview();
-                })
-              }
-              .margin({ right: 8, bottom: 8 })
-              Row() {
-                this.darkChip('铺满裁切', this.fit === 'cover', false, () => {
-                  this.fit = 'cover';
-                  this.schedulePreview();
-                })
-              }
-              .margin({ right: 8, bottom: 8 })
-              Row() {
-                this.darkChip('模糊填充', this.fit === 'blur', false, () => {
-                  this.fit = 'blur';
-                  this.schedulePreview();
-                })
-              }
-              .margin({ right: 8, bottom: 8 })
             }
+            .scrollable(ScrollDirection.Horizontal)
+            .scrollBar(BarState.Off)
             .width('100%')
-          } else {
-            this.sectionLabel('照片动效', '')
-            Row({ space: 8 }) {
-              this.darkChip('缓慢推进', this.motion === 'zoomIn', false, () => {
-                this.motion = 'zoomIn';
+
+            TextInput({ text: this.caption, placeholder: '今日一句（可选，最多 80 字）' })
+              .height(44)
+              .fontSize(14)
+              .fontColor($r('app.color.media_ink'))
+              .placeholderColor($r('app.color.media_ink_dim'))
+              .caretColor($r('app.color.accent'))
+              .backgroundColor($r('app.color.media_field'))
+              .borderRadius(12)
+              .border({ width: 1, color: $r('app.color.media_field_border') })
+              .padding({ left: 12, right: 12 })
+              .maxLength(AppConstants.CAPTION_MAX)
+              .onChange((value: string) => {
+                this.caption = value;
               })
-              this.darkChip('缓慢拉远', this.motion === 'zoomOut', false, () => {
-                this.motion = 'zoomOut';
+
+            Button(this.store.busy ? '正在入库…' : '确认入库')
+              .width('100%')
+              .height(Control.button)
+              .fontSize(Type.title)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(Color.White)
+              .backgroundColor($r('app.color.accent_solid'))
+              .borderRadius(Radius.card)
+              .enabled(!this.store.busy && !this.loading)
+              .onClick(() => {
+                this.confirm();
               })
-              this.darkChip('静止', this.motion === 'still', false, () => {
-                this.motion = 'still';
-              })
-            }
-            .width('100%')
           }
-
-          TextInput({ text: this.caption, placeholder: '今日一句（可选）' })
-            .height(44)
-            .fontSize(14)
-            .fontColor($r('app.color.media_ink'))
-            .placeholderColor('#8AC8BDB3')
-            .caretColor('#FF8A5B')
-            .backgroundColor($r('app.color.media_field'))
-            .borderRadius(12)
-            .border({ width: 1, color: $r('app.color.media_line') })
-            .padding({ left: 12, right: 12 })
-            .maxLength(AppConstants.CAPTION_MAX)
-            .onChange((value: string) => {
-              this.caption = value;
-            })
-
-          Button(this.store.busy ? '正在入库…' : '确认入库')
-            .width('100%')
-            .height(Control.button)
-            .fontSize(Type.title)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(Color.White)
-            .backgroundColor($r('app.color.accent_strong'))
-            .borderRadius(Radius.card)
-            .enabled(!this.store.busy && !this.loading)
-            .onClick(() => {
-              this.confirm();
-            })
+          .width('100%')
+          .padding({ left: Space.l, right: Space.l, top: Space.m, bottom: Space.xl })
         }
+        .layoutWeight(1)
         .width('100%')
-        .padding({ left: Space.l, right: Space.l, top: Space.l, bottom: Space.xl })
         .backgroundColor($r('app.color.media_panel'))
         .borderRadius({ topLeft: Radius.sheet, topRight: Radius.sheet })
+        .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
       }
       .width('100%')
       .height('100%')
@@ -587,8 +678,9 @@ struct TrimPage {
   @Builder
   proGateSheet() {
     ProGateSheet({
-      title: '1.5s / 2s 片段时长',
-      highlight: '解锁后每一段可以更长一点',
+      title: '1.5s / 2s / 3s 片段时长',
+      highlight: '解锁后每一段可以留住更完整的瞬间',
+      priceText: this.store.proPriceKnown ? this.store.proPrice : '',
       onUnlock: () => {
         this.showProGate = false;
         setTimeout(() => {
@@ -613,4 +705,3 @@ class SandboxCleaner {
     }, 1500);
   }
 }
-

@@ -61,6 +61,10 @@ bool CanStreamCopy(const ComposeSpec &spec, const ResolvedFormat &format, std::s
             return false;
         }
     }
+    if (!spec.introImage.empty() && spec.introDurationMs > 0) {
+        reason = "有片头标题卡";
+        return false;
+    }
     if (!spec.outroImage.empty()) {
         reason = "有片尾署名";
         return false;
@@ -92,6 +96,11 @@ bool CanStreamCopy(const ComposeSpec &spec, const ResolvedFormat &format, std::s
 void BuildAudioTimeline(const ComposeSpec &spec, Timeline &timeline, int64_t &totalSamples)
 {
     totalSamples = 0;
+    if (!spec.introImage.empty() && spec.introDurationMs > 0) {
+        const int64_t introSamples = SamplesForMs(spec.introDurationMs);
+        timeline.Append(nullptr, introSamples);
+        totalSamples += introSamples;
+    }
     for (const ComposeClip &clip : spec.clips) {
         std::unique_ptr<AudioReader> reader;
         if (spec.audioMode == AUDIO_KEEP) {
@@ -540,9 +549,24 @@ int ComposeByReencode(const ComposeSpec &spec, const ResolvedFormat &format, con
     AudioPump pump(session.audio(), session.sink(), &timeline, bgm.get(), spec.originalVolume, spec.bgmVolume,
         totalSamples, SamplesForMs(spec.bgmFadeOutMs));
 
+    const bool hasIntro = !spec.introImage.empty() && spec.introDurationMs > 0;
     const bool hasOutro = !spec.outroImage.empty() && spec.outroDurationMs > 0;
-    const double units = static_cast<double>(spec.clips.size()) + (hasOutro ? 1.0 : 0.0);
+    const double units = static_cast<double>(spec.clips.size()) + (hasIntro ? 1.0 : 0.0) + (hasOutro ? 1.0 : 0.0);
+    double doneUnits = 0.0;
     int64_t startFrame = 0;
+    if (hasIntro) {
+        int64_t produced = 0;
+        ret = PumpOutro(session, spec.introImage, spec.introDurationMs, startFrame, produced, pump, err);
+        if (ret < 0) {
+            return ret;
+        }
+        startFrame += produced;
+        doneUnits += 1.0;
+        job.Report(doneUnits / units);
+        if (job.IsCancelled()) {
+            return AVERROR_EXIT;
+        }
+    }
     for (size_t i = 0; i < spec.clips.size(); ++i) {
         int64_t produced = 0;
         ret = PumpClipFrames(session, spec.clips[i], startFrame, produced, pump, err);
@@ -550,7 +574,8 @@ int ComposeByReencode(const ComposeSpec &spec, const ResolvedFormat &format, con
             return ret;
         }
         startFrame += produced;
-        job.Report(static_cast<double>(i + 1) / units);
+        doneUnits += 1.0;
+        job.Report(doneUnits / units);
         if (job.IsCancelled()) {
             return AVERROR_EXIT;
         }

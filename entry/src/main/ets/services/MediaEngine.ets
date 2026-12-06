@@ -83,6 +83,7 @@ export interface ComposeRequest {
   fps: number;
   videoBitrate?: number;
   clips: ComposeClipSpec[];
+  intro?: ComposeOutroSpec;
   outro?: ComposeOutroSpec;
   audio?: 'keep' | 'mute';
   originalVolume?: number;
@@ -93,8 +94,8 @@ export interface ComposeRequest {
 
 export type ProgressListener = (progress: number) => void;
 
-/** 照片动效：缓慢推进 / 缓慢拉远 / 静止。 */
-export type PhotoMotion = 'zoomIn' | 'zoomOut' | 'still';
+/** 照片动效：缓慢推进 / 缓慢拉远 / 向左摇移 / 向右摇移 / 静止。 */
+export type PhotoMotion = 'zoomIn' | 'zoomOut' | 'panLeft' | 'panRight' | 'still';
 
 interface InspectRequest {
   jobId: number;
@@ -238,6 +239,9 @@ export class MediaEngine {
       };
       if (handle) {
         spec.bgm = handle.source;
+      }
+      if (request.intro) {
+        spec.intro = request.intro;
       }
       if (request.outro) {
         spec.outro = request.outro;
